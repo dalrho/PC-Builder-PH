@@ -1,0 +1,11 @@
+id,brand,name,image_file,image_source_url,spec_source_url,supported_forms,max_gpu_mm,max_cooler_mm,radiator_support,color
+tecware-fusion-air-m2,Tecware,Fusion Air M2,,https://www.tecware.co/fusion-air-m2,https://www.tecware.co/fusion-air-m2,mATX|ITX,280,140,120|240,Black
+tecware-timber-m,Tecware,Timber M,,https://www.tecware.co/timber-m,https://www.tecware.co/timber-m,mATX|ITX,320,175,120|240|280,Black
+tecware-timber-l,Tecware,Timber L,,https://www.tecware.co/timber-l,https://www.tecware.co/timber-l,ATX|mATX|ITX,329,174,120|240,Black
+tecware-neo-m2,Tecware,NEO M2 Mesh,,https://www.tecware.co/neo-m2,https://www.tecware.co/neo-m2,mATX|ITX,330,160,120|240,Black
+tecware-nexus-air-m2,Tecware,Nexus Air M2,,https://www.tecware.co/nexus-air-m2,https://www.tecware.co/nexus-air-m2,mATX|ITX,330,160,120|240,Black
+tecware-infinity-m,Tecware,Infinity M,,https://www.tecware.co/infinity-m,https://www.tecware.co/infinity-m,mATX|ITX,330,160,120|240,Black
+deepcool-cc560,DeepCool,CC560,,https://www.deepcool.com/products/Cases/fulltowercases/CC560-Mid-Tower-ATX-Case/2022/15850.shtml,https://www.deepcool.com/products/Cases/fulltowercases/CC560-Mid-Tower-ATX-Case/2022/15850.shtml,ATX|mATX|ITX,370,163,120|240|280|360,Black
+nzxt-h3-flow,NZXT,H3 Flow,,https://nzxt.com/product/h3-flow,https://nzxt.com/product/h3-flow,mATX|ITX,377,170,120|240|280,Black
+corsair-3000d-airflow,Corsair,3000D Airflow,,https://www.corsair.com/us/en/p/pc-cases/cc-9011251-ww/3000d-airflow-mid-tower-pc-case-cc-9011251-ww,https://www.corsair.com/us/en/p/pc-cases/cc-9011251-ww/3000d-airflow-mid-tower-pc-case-cc-9011251-ww,ATX|mATX|ITX,360,170,120|240|280|360,Black
+montech-air-903-base,Montech,AIR 903 BASE,,https://www.montechpc.com/en/products_detail.php?nid=355,https://www.montechpc.com/en/products_detail.php?nid=355,ATX|mATX|ITX,400,180,120|240|280|360,Black

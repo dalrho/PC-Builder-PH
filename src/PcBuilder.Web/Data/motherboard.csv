@@ -1,0 +1,11 @@
+id,brand,name,image_file,image_source_url,spec_source_url,chipset,socket,form_factor,ram_type,ram_slots,max_ram_gb,m2_slots,sata_ports,has_wifi
+asus-b650m-ayw-wifi,ASUS,B650M-AYW WIFI,,https://www.asus.com/motherboards-components/motherboards/others/b650m-ayw-wifi/,https://www.asus.com/motherboards-components/motherboards/others/b650m-ayw-wifi/,B650,AM5,mATX,DDR5,2,128,2,4,true
+gigabyte-b650m-gaming-wifi,Gigabyte,B650M Gaming WiFi,,https://www.gigabyte.com/Motherboard/B650M-GAMING-WIFI,https://www.gigabyte.com/Motherboard/B650M-GAMING-WIFI,B650,AM5,mATX,DDR5,2,128,1,4,true
+msi-pro-b760m-p-ddr5,MSI,PRO B760M-P DDR5,,https://www.msi.com/Motherboard/PRO-B760M-P,https://www.msi.com/Motherboard/PRO-B760M-P/Specification,B760,LGA1700,mATX,DDR5,4,256,2,4,false
+gigabyte-b550m-ds3h-r2,Gigabyte,B550M DS3H R2,,https://www.gigabyte.com/Motherboard/B550M-DS3H-R2,https://www.gigabyte.com/Motherboard/B550M-DS3H-R2/sp,B550,AM4,mATX,DDR4,4,128,2,4,false
+asrock-b550m-pro-rs,ASRock,B550M Pro RS,,https://www.asrock.com/mb/AMD/B550M%20Pro%20RS/,https://www.asrock.com/mb/AMD/B550M%20Pro%20RS/#Specification,B550,AM4,mATX,DDR4,4,128,2,4,false
+msi-b550-a-pro,MSI,B550-A PRO,,https://www.msi.com/Motherboard/B550-A-PRO,https://www.msi.com/Motherboard/B550-A-PRO/Specification,B550,AM4,ATX,DDR4,4,128,2,6,false
+asus-prime-a520m-k,ASUS,Prime A520M-K,,https://www.asus.com/motherboards-components/motherboards/prime/prime-a520m-k/,https://www.asus.com/motherboards-components/motherboards/prime/prime-a520m-k/techspec/,A520,AM4,mATX,DDR4,2,64,1,4,false
+msi-pro-b650m-a-wifi,MSI,PRO B650M-A WIFI,,https://www.msi.com/Motherboard/PRO-B650M-A-WIFI,https://www.msi.com/Motherboard/PRO-B650M-A-WIFI/Specification,B650,AM5,mATX,DDR5,4,128,2,4,true
+gigabyte-b650-eagle-ax,Gigabyte,B650 EAGLE AX,,https://www.gigabyte.com/Motherboard/B650-EAGLE-AX,https://www.gigabyte.com/Motherboard/B650-EAGLE-AX/sp,B650,AM5,ATX,DDR5,4,256,3,4,true
+asus-prime-h610m-k-d4,ASUS,Prime H610M-K D4,,https://www.asus.com/motherboards-components/motherboards/prime/prime-h610m-k-d4/,https://www.asus.com/motherboards-components/motherboards/prime/prime-h610m-k-d4/techspec/,H610,LGA1700,mATX,DDR4,2,64,1,4,false
