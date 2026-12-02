@@ -1,0 +1,12 @@
+# Ignore Markdown files except README files.
+*.md
+!README.md
+!**/README.md
+
+# .NET build and IDE artifacts.
+**/bin/
+**/obj/
+**/TestResults/
+.vs/
+*.user
+*.suo
