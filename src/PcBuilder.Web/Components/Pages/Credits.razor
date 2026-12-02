@@ -1,0 +1,55 @@
+@page "/credits"
+@using PcBuilder.Core.Models
+@using PcBuilder.Data.Catalog
+@inject CatalogStore Catalog
+
+<PageTitle>Credits and sources | PC Builder PH</PageTitle>
+<section class="page-heading"><div><p class="eyebrow">Catalog attribution</p><h1>Credits &amp; sources</h1><p class="page-subtitle">Product specifications, image references, and retailer listings used by this catalog.</p></div></section>
+
+<section class="credits-section">
+    <h2>Retailers</h2>
+    @if (Stores.Count == 0) { <p class="page-subtitle">No retailer records are available.</p> }
+    else
+    {
+        <div class="credits-grid">
+            @foreach (var store in Stores)
+            {
+                <article class="credit-card"><p class="eyebrow">Retailer</p><h3>@store.Name</h3><p>@store.Notes</p><a href="@store.Website" target="_blank" rel="noopener noreferrer">Visit retailer website ↗</a></article>
+            }
+        </div>
+    }
+</section>
+
+<section class="credits-section">
+    <h2>Performance benchmark sources</h2>
+    <div class="credits-grid">
+        <article class="credit-card"><p class="eyebrow">CPU · PassMark CPU Mark</p><h3>Processor benchmark results</h3><p>Multi-threaded CPU Mark results are normalized so the highest-scoring CPU in the current catalog is 100.</p><a href="https://www.cpubenchmark.net/cpu_list.php" target="_blank" rel="noopener noreferrer">Open PassMark CPU charts ↗</a></article>
+        <article class="credit-card"><p class="eyebrow">GPU · PassMark G3D Mark</p><h3>Graphics benchmark results</h3><p>G3D Mark results are normalized so the highest-scoring GPU in the current catalog is 100.</p><a href="https://www.videocardbenchmark.net/gpu_list.php" target="_blank" rel="noopener noreferrer">Open PassMark GPU charts ↗</a></article>
+    </div>
+    <p class="notice">Benchmark averages change as more results are submitted. Scores last checked 02 Dec 2026. Build scores and bottleneck results are estimates, not guaranteed application or game performance.</p>
+</section>
+
+<section class="credits-section">
+    <h2>Product sources</h2>
+    <div class="credits-table-wrap">
+        <table class="credits-table">
+            <thead><tr><th>Product</th><th>Specification source</th><th>Image source</th></tr></thead>
+            <tbody>
+                @foreach (var part in Parts)
+                {
+                    <tr>
+                        <td><strong>@part.Brand</strong><span>@part.Name</span></td>
+                        <td>@if (!string.IsNullOrWhiteSpace(part.SpecSourceUrl)) { <a href="@part.SpecSourceUrl" target="_blank" rel="noopener noreferrer">Manufacturer page ↗</a> } else { <span class="source-missing">Not provided</span> }</td>
+                        <td>@if (!string.IsNullOrWhiteSpace(part.ImageSourceUrl)) { <a href="@part.ImageSourceUrl" target="_blank" rel="noopener noreferrer">Image reference ↗</a> } else { <span class="source-missing">Not provided</span> }</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    <p class="notice">Prices and availability are manually maintained and can change. Retailer links open the store's listing; verify the current details there before purchasing.</p>
+</section>
+
+@code {
+    private IReadOnlyList<Part> Parts => Catalog.Current?.Data.Parts.OrderBy(part => part.Brand).ThenBy(part => part.Name).ToArray() ?? [];
+    private IReadOnlyList<Store> Stores => Catalog.Current?.Data.Stores.OrderBy(store => store.Name).ToArray() ?? [];
+}

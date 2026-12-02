@@ -1,0 +1,122 @@
+@page "/budget"
+@using PcBuilder.Core.Budget
+@using PcBuilder.Core.Models
+@using PcBuilder.Core.Performance
+@using PcBuilder.Data.Catalog
+@using PcBuilder.Web.Services
+@inject IConfiguration Configuration
+@inject CatalogStore Catalog
+@inject BudgetPlanner Planner
+@inject BuildState Build
+@inject SessionStore BrowserSession
+@inject NavigationManager Navigation
+
+<PageTitle>Budget mode | PC Builder PH</PageTitle>
+
+<section class="page-heading budget-heading">
+    <div>
+        <p class="eyebrow">Build suggestion</p>
+        <h1>Budget mode</h1>
+        <p class="page-subtitle">Set your budget and use. We’ll suggest a priced, compatible parts list from the current catalog.</p>
+    </div>
+</section>
+
+<section class="budget-form status-card" aria-label="Budget settings">
+    <label>Budget in pesos
+        <span class="budget-input-wrap"><span>₱</span><input type="number" min="1000" step="1000" @bind="BudgetText" @bind:event="oninput" /></span>
+    </label>
+    <label>Build use
+        <select @bind="SelectedUseCase">
+            <option value="Gaming">Gaming</option>
+            <option value="VideoEditing">Video editing</option>
+            <option value="Office">Office</option>
+        </select>
+    </label>
+    <button type="button" class="button-primary" @onclick="Generate">Suggest a build</button>
+</section>
+
+@if (Plan is not null)
+{
+    <section class="budget-result">
+        <div class="budget-result-heading">
+            <div>
+                <p class="eyebrow">@(Plan.IsOverBudget ? "Lowest compatible option" : "Suggested parts")</p>
+                <h2>₱@Plan.TotalPhp.ToString("N0") <small>of ₱@Plan.BudgetPhp.ToString("N0")</small></h2>
+            </div>
+            @if (Plan.IsComplete)
+            {
+                <button type="button" class="button-primary" @onclick="UseBuild">Use this build</button>
+            }
+        </div>
+        <p class="budget-message @(Plan.IsOverBudget ? "over-budget" : "")">@Plan.Message</p>
+        <div class="budget-items">
+            @foreach (var item in Plan.Items)
+            {
+                var label = SlotLabel(item.Slot);
+                <article class="budget-item">
+                    <div class="budget-item-slot">@label</div>
+                    <div class="budget-item-part"><strong>@item.Part.Brand @item.Part.Name</strong><span>Base allocation ₱@item.AllocationPhp.ToString("N0") · <a href="@item.Offer.Url" target="_blank" rel="noopener noreferrer">@item.Offer.Store listing</a> · @(item.Offer.InStock ? "in stock" : "out of stock") · checked @item.Offer.Updated.ToString("dd MMM yyyy")</span></div>
+                    <div class="budget-item-price">₱@item.Offer.PricePhp.ToString("N0")</div>
+                </article>
+            }
+        </div>
+        <section class="budget-compatibility" aria-label="Compatibility results">
+            <h3>Compatibility check</h3>
+            @foreach (var result in Plan.Compatibility.Where(result => result.Status is RuleStatus.Error or RuleStatus.Note))
+            {
+                <p class="compatibility-result @result.Status.ToString().ToLowerInvariant()"><strong>@result.RuleId · @result.Status</strong> @result.Message</p>
+            }
+            @if (Plan.IsComplete && Plan.Compatibility.All(result => result.Status is not RuleStatus.Error and not RuleStatus.Waiting))
+            {
+                <p class="compatibility-result pass"><strong>Compatible</strong> All required rules pass or are informational notes.</p>
+            }
+        </section>
+        <p class="budget-stock-note">Prices are manually listed catalog prices. Out-of-stock listings are shown as fallback prices; confirm availability with the store before buying.</p>
+    </section>
+}
+
+@code {
+    private string BudgetText { get; set; } = "60000";
+    private PerformanceUseCase SelectedUseCase { get; set; } = PerformanceUseCase.Gaming;
+    private BudgetPlan? Plan { get; set; }
+
+    private void Generate()
+    {
+        if (Catalog.Current is null || !decimal.TryParse(BudgetText, out var budget) || budget <= 0)
+        {
+            Plan = null;
+            return;
+        }
+
+        var section = Configuration.GetSection("BudgetAllocations").GetSection(SelectedUseCase.ToString());
+        var raw = section.Get<Dictionary<string, decimal>>() ?? new Dictionary<string, decimal>();
+        var allocations = raw.ToDictionary(
+            item => Enum.Parse<SlotKind>(item.Key, ignoreCase: true),
+            item => item.Value);
+        Plan = Planner.Plan(budget, SelectedUseCase, allocations, Catalog.Current.Data.Parts, Catalog.Current.Data.PriceOffers);
+    }
+
+    private async Task UseBuild()
+    {
+        if (Plan is null || !Plan.IsComplete)
+            return;
+
+        var selectedParts = Plan.Items.ToDictionary(item => item.Slot.ToString(), item => item.Part.Id);
+        await BrowserSession.SaveActiveBuildAsync(selectedParts);
+        Build.Restore(selectedParts);
+        Navigation.NavigateTo("/");
+    }
+
+    private static string SlotLabel(SlotKind slot) => slot switch
+    {
+        SlotKind.Cpu => "Processor",
+        SlotKind.Motherboard => "Motherboard",
+        SlotKind.Memory => "Memory",
+        SlotKind.Gpu => "Graphics card",
+        SlotKind.Storage => "Storage",
+        SlotKind.Psu => "Power supply",
+        SlotKind.Case => "Case",
+        SlotKind.Cooler => "CPU cooler",
+        _ => slot.ToString()
+    };
+}

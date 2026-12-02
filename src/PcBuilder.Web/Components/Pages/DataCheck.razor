@@ -1,0 +1,40 @@
+@page "/data-check"
+@using PcBuilder.Data.Catalog
+@inject CatalogStore Catalog
+
+<PageTitle>Data check | PC Builder PH</PageTitle>
+<section class="page-heading"><div><p class="eyebrow">Catalog health</p><h1>Data check</h1><p class="page-subtitle">Startup validation results for the local catalog, offers, sources, and image assets.</p></div></section>
+
+@if (Report is null)
+{
+    <div class="empty-state"><h2>Catalog report unavailable</h2><p>The catalog has not finished loading or failed startup validation.</p></div>
+}
+else
+{
+    <section class="data-check-summary" aria-label="Validation summary">
+        <article><span>Parts</span><strong>@Report.Data.Parts.Count</strong></article><article><span>Price offers</span><strong>@Report.Data.PriceOffers.Count</strong></article><article><span>Stores</span><strong>@Report.Data.Stores.Count</strong></article>
+        <article class="@(Errors == 0 ? "health-ok" : "health-error")"><span>Errors</span><strong>@Errors</strong></article><article class="@(Warnings == 0 ? "health-ok" : "health-warning")"><span>Warnings</span><strong>@Warnings</strong></article>
+    </section>
+    <section class="detail-panel data-check-panel">
+        <div class="data-check-heading"><div><h2>Validation findings</h2><p class="page-subtitle">Warnings identify incomplete catalog data; errors prevent the application from accepting the catalog.</p></div><span class="health-badge @(Report.HasErrors ? "health-error" : "health-ok")">@(Report.HasErrors ? "Catalog has errors" : "Catalog loaded")</span></div>
+        @if (Report.Issues.Count == 0)
+        {
+            <div class="data-check-clear"><span aria-hidden="true">✓</span><div><strong>No validation findings</strong><p>All loaded records passed the current checks.</p></div></div>
+        }
+        else
+        {
+            <div class="data-check-list">
+                @foreach (var issue in Report.Issues.OrderByDescending(issue => issue.Severity).ThenBy(issue => issue.Code).ThenBy(issue => issue.File))
+                {
+                    <article class="data-check-issue @(issue.Severity == CatalogIssueSeverity.Error ? "issue-error" : "issue-warning")"><span class="issue-level">@issue.Severity</span><div><strong>@issue.Code</strong><p>@issue.Message</p>@if (issue.File is not null) { <small>@issue.File@(issue.Row is int row ? $" · row {row}" : "")</small> }</div></article>
+                }
+            </div>
+        }
+    </section>
+}
+
+@code {
+    private CatalogLoadReport? Report => Catalog.Current;
+    private int Errors => Report?.Issues.Count(issue => issue.Severity == CatalogIssueSeverity.Error) ?? 0;
+    private int Warnings => Report?.Issues.Count(issue => issue.Severity == CatalogIssueSeverity.Warning) ?? 0;
+}

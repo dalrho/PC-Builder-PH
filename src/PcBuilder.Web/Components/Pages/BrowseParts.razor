@@ -1,0 +1,183 @@
+﻿@page "/parts/{Category}"
+@using PcBuilder.Core.Models
+@using PcBuilder.Data.Catalog
+@using PcBuilder.Web.Services
+@inject CatalogStore Catalog
+@inject CatalogSearchState SearchState
+
+<PageTitle>Browse parts | PC Builder PH</PageTitle>
+
+<section class="page-heading">
+    <div>
+        <p class="eyebrow">PC parts catalog</p>
+        <h1>Browse parts</h1>
+        <p class="page-subtitle">Find the right component for your next build.</p>
+    </div>
+    <div class="result-count">@FilteredParts.Count() parts</div>
+</section>
+
+<nav class="category-tabs" aria-label="Part categories">
+    @foreach (var category in Categories)
+    {
+        <a class="category-tab @(category.Slug == CategorySlug ? "selected" : "")" href="/parts/@category.Slug">
+            <span aria-hidden="true">@category.Icon</span>@category.Name
+        </a>
+    }
+</nav>
+
+<div class="filter-bar" aria-label="Catalog filters">
+    <label class="filter-check"><input type="checkbox" @bind="OnlyInStock" /> In stock only</label>
+    <span class="filter-divider" aria-hidden="true"></span>
+    <label>
+        <span class="visually-hidden">Filter by brand</span>
+        <select class="filter-select" @bind="SelectedBrand">
+            <option value="">Brand: All</option>
+            @foreach (var brand in Brands)
+            {
+                <option value="@brand">@brand</option>
+            }
+        </select>
+    </label>
+    <label>
+        <span class="visually-hidden">Maximum price</span>
+        <input class="filter-budget" type="number" min="0" step="1000" placeholder="Max price ₱" @bind="MaxPriceText" @bind:event="oninput" />
+    </label>
+    <label class="sort-control">Sort
+        <select @bind="SortOrder">
+            <option value="price-low">Lowest price</option>
+            <option value="price-high">Highest price</option>
+            <option value="name">Name A–Z</option>
+        </select>
+    </label>
+</div>
+
+<section class="product-grid" aria-label="Catalog results">
+    @if (!FilteredParts.Any())
+    {
+        <div class="empty-state">
+            <h2>No parts match those filters</h2>
+            <p>Try changing the brand, stock, or price filters.</p>
+        </div>
+    }
+    else
+    {
+        @foreach (var part in FilteredParts)
+        {
+            var offer = SelectedOffer(part.Id);
+            <article class="product-card">
+                <div class="product-card-top">
+                    <div class="product-visual" aria-hidden="true">
+                        <svg viewBox="0 0 32 32"><rect x="4" y="6" width="24" height="20" rx="3"/><path d="M10 12h12M10 17h12M10 22h5"/><circle cx="23" cy="22" r="1"/></svg>
+                    </div>
+                    <div>
+                        <p class="product-brand">@part.Brand</p>
+                        <h2 class="product-name">@part.Name</h2>
+                    </div>
+                </div>
+                <div class="product-specs">
+                    @foreach (var spec in Specs(part).Take(4))
+                    {
+                        <span class="spec-pill">@spec</span>
+                    }
+                </div>
+                <div class="availability">@(offer is null ? "Price unavailable" : offer.InStock ? "In stock" : "Out of stock · checked " + offer.Updated.ToString("dd MMM"))</div>
+                <div class="card-footer">
+                    <div>
+                        <p class="price-label">@(offer is null ? "PRICE UNAVAILABLE" : (offer.InStock ? "IN STOCK · " : "OUT OF STOCK · ") + offer.Store.ToUpperInvariant())</p>
+                        <p class="price-value">@(offer is null ? "—" : "₱" + offer.PricePhp.ToString("N0"))</p>
+                        @if (offer is not null)
+                        {
+                            <span class="price-store">Updated @offer.Updated.ToString("dd MMM yyyy")</span>
+                        }
+                    </div>
+                    <a class="button-primary" href="/parts/@CategorySlug/@part.Id">View details</a>
+                </div>
+            </article>
+        }
+    }
+</section>
+
+@implements IDisposable
+
+@code {
+    [Parameter] public string Category { get; set; } = "gpu";
+
+    private bool OnlyInStock { get; set; }
+    private string SelectedBrand { get; set; } = "";
+    private string MaxPriceText { get; set; } = "";
+    private string SortOrder { get; set; } = "price-low";
+
+    protected override void OnInitialized() => SearchState.Changed += OnSearchChanged;
+
+    private void OnSearchChanged() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose() => SearchState.Changed -= OnSearchChanged;
+
+    private static readonly (string Slug, string Name, string Icon, Type PartType)[] Categories =
+    [
+        ("cpu", "CPU", "◉", typeof(CpuPart)),
+        ("motherboard", "Motherboard", "▦", typeof(MotherboardPart)),
+        ("memory", "Memory", "▤", typeof(MemoryPart)),
+        ("gpu", "GPU", "▰", typeof(GpuPart)),
+        ("storage", "Storage", "▱", typeof(StoragePart)),
+        ("psu", "Power supply", "ϟ", typeof(PsuPart)),
+        ("case", "Case", "⬡", typeof(CasePart)),
+        ("cooler", "Cooler", "❄", typeof(CoolerPart))
+    ];
+
+    private string CategorySlug => Categories.FirstOrDefault(c => c.Slug.Equals(Category, StringComparison.OrdinalIgnoreCase)).Slug ?? "gpu";
+    private Type ActiveType => Categories.FirstOrDefault(c => c.Slug.Equals(Category, StringComparison.OrdinalIgnoreCase)).PartType ?? typeof(GpuPart);
+    private IReadOnlyList<Part> CategoryParts => Catalog.Current?.Data.Parts.Where(p => ActiveType.IsInstanceOfType(p)).ToArray() ?? [];
+    private IEnumerable<string> Brands => CategoryParts.Select(p => p.Brand).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(b => b);
+
+    private IEnumerable<Part> FilteredParts
+    {
+        get
+        {
+            var parts = CategoryParts.AsEnumerable();
+            if (!string.IsNullOrWhiteSpace(SearchState.Query))
+            {
+                var query = SearchState.Query;
+                parts = parts.Where(p =>
+                    p.Name.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                    p.Brand.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                    string.Join(' ', Specs(p)).Contains(query, StringComparison.OrdinalIgnoreCase));
+            }
+            if (!string.IsNullOrWhiteSpace(SelectedBrand))
+                parts = parts.Where(p => p.Brand.Equals(SelectedBrand, StringComparison.OrdinalIgnoreCase));
+            if (OnlyInStock)
+                parts = parts.Where(p => Offers(p.Id).Any(o => o.InStock));
+            if (decimal.TryParse(MaxPriceText, out var maxPrice))
+                parts = parts.Where(p => CheapestOffer(p.Id)?.PricePhp <= maxPrice);
+            return SortOrder switch
+            {
+                "price-high" => parts.OrderByDescending(p => CheapestOffer(p.Id)?.PricePhp ?? 0),
+                "name" => parts.OrderBy(p => p.Name),
+                _ => parts.OrderBy(p => CheapestOffer(p.Id)?.PricePhp ?? decimal.MaxValue)
+            };
+        }
+    }
+
+    private IReadOnlyList<PriceOffer> Offers(string partId) =>
+        Catalog.Current?.Data.PriceOffers.Where(o => o.PartId.Equals(partId, StringComparison.OrdinalIgnoreCase)).ToArray() ?? [];
+
+    private PriceOffer? SelectedOffer(string partId) => PriceSelector.Select(Offers(partId));
+    private PriceOffer? CheapestOffer(string partId) => SelectedOffer(partId);
+
+    private static IEnumerable<string> Specs(Part part)
+    {
+        IEnumerable<string> specs = part switch
+        {
+            CpuPart cpu => [cpu.Socket, $"{cpu.Cores} cores / {cpu.Threads} threads", cpu.BoostGhz is null ? "" : $"Up to {cpu.BoostGhz:0.0} GHz", cpu.TdpW is null ? "" : $"{cpu.TdpW} W"],
+            MotherboardPart board => [board.Socket, board.FormFactor, board.RamType, board.Chipset],
+            MemoryPart memory => [memory.RamType, $"{memory.KitCapacityGb} GB", $"{memory.SpeedMhz} MT/s", $"{memory.Modules} module(s)"],
+            GpuPart gpu => [gpu.Chipset, $"{gpu.VramGb} GB VRAM", gpu.TdpW is null ? "" : $"{gpu.TdpW} W"],
+            StoragePart storage => [storage.Kind, $"{storage.CapacityGb} GB", storage.Interface, storage.FormFactor],
+            PsuPart psu => [psu.Wattage is null ? "" : $"{psu.Wattage} W", psu.Efficiency, psu.Modular == true ? "Modular" : "Non-modular"],
+            CasePart pcCase => [string.Join(" / ", pcCase.SupportedForms), pcCase.MaxGpuMm is null ? "" : $"GPU up to {pcCase.MaxGpuMm} mm", pcCase.Color],
+            CoolerPart cooler => [cooler.Kind, cooler.RadiatorMm is null ? "" : $"{cooler.RadiatorMm} mm radiator", cooler.HeightMm is null ? "" : $"{cooler.HeightMm} mm", string.Join(" / ", cooler.Sockets.Take(2))],
+            _ => []
+        };
+        return specs.Where(spec => !string.IsNullOrWhiteSpace(spec));
+    }
+}

@@ -1,0 +1,333 @@
+﻿@page "/"
+@using PcBuilder.Core.Models
+@using PcBuilder.Core.Compatibility
+@using PcBuilder.Data.Catalog
+@using PcBuilder.Core.Performance
+@using PcBuilder.Web.Services
+@inject CatalogStore Catalog
+@inject BuildState Build
+@inject SessionStore BrowserSession
+@inject CompatibilityEngine Compatibility
+@inject PowerEstimator PowerEstimator
+@inject PerformanceScorer PerformanceScorer
+@inject BottleneckAnalyzer BottleneckAnalyzer
+
+<PageTitle>Build your PC | PC Builder PH</PageTitle>
+
+@{
+    var currentBuild = CurrentBuild;
+    var currentCatalog = CurrentCatalog;
+    var powerEstimate = PowerEstimator.Estimate(currentBuild, currentCatalog);
+    var compatibilityResults = Compatibility.Evaluate(currentBuild, currentCatalog);
+    var performanceScore = PerformanceScorer.Estimate(currentBuild, currentCatalog, SelectedUseCase);
+    var bottleneck = BottleneckAnalyzer.Analyze(currentBuild, currentCatalog);
+    var performanceMeterWidth = performanceScore is null ? "0%" : $"{performanceScore.Score:0.#}%";
+    var passCount = compatibilityResults.Count(result => result.Status == RuleStatus.Pass);
+    var noteCount = compatibilityResults.Count(result => result.Status == RuleStatus.Note);
+    var errorCount = compatibilityResults.Count(result => result.Status == RuleStatus.Error);
+    var powerMeterWidth = powerEstimate is null ? "0%" : $"{Math.Min(100, powerEstimate.LoadW * 100.0 / 1200):0.#}%";
+    var recommendedMeterPosition = powerEstimate?.RecommendedPsuW is int recommendedW
+        ? $"{Math.Min(100, recommendedW * 100.0 / 1200):0.#}%"
+        : "100%";
+}
+
+<section class="builder-heading">
+    <div>
+        <p class="eyebrow">PC build workspace</p>
+        <h1>My gaming build <span class="build-title-edit" title="Build name">✎</span></h1>
+        <p class="page-subtitle">Tap a slot to choose a part. @SelectedCount of 8 chosen. Compatibility guidance appears as checks are added.</p>
+        @if (!_ready)
+        {
+            <p class="session-status">Restoring this tab's saved build…</p>
+        }
+        else if (_sessionError is not null)
+        {
+            <p class="session-status session-error">@_sessionError</p>
+        }
+        else
+        {
+            <p class="session-status">Build selections are saved for this browser tab.</p>
+        }
+    </div>
+    <div class="builder-actions">
+        <span class="build-progress" style="--progress:@(SelectedCount * 45)deg"><strong>@SelectedCount</strong>/8</span>
+        <button type="button" class="icon-button" title="Clear build" aria-label="Clear build" @onclick="Build.Clear">⌫</button>
+    </div>
+</section>
+
+<div class="builder-layout">
+    <section class="builder-parts-column" aria-label="Build components">
+        <div class="case-scroll">
+            <div class="build-canvas" aria-label="PC case component slots">
+                @foreach (var slot in Slots.Where(s => s.Kind != SlotKind.Psu))
+                {
+                    var selected = SelectedPart(slot.Kind);
+                    var selectedId = SelectedId(slot.Kind);
+                    var missing = selectedId is not null && selected is null;
+                    var offer = selected is null ? null : CheapestOffer(selected.Id);
+                    <article class="builder-slot slot-@slot.Kind.ToString().ToLowerInvariant() @(selected is null ? "is-empty" : "is-filled") @(missing ? "is-missing" : "")">
+                        <div class="slot-icon" aria-hidden="true">@slot.Icon</div>
+                        <div class="slot-details">
+                            <div class="slot-label">@slot.Label</div>
+                            <div class="slot-hint">@(missing ? "Saved part was removed from the catalog" : selected is null ? slot.Hint : selected.Brand + " · " + selected.Name)</div>
+                            @if (selected is not null && offer is not null)
+                            {
+                                <span class="slot-price">₱@offer.PricePhp.ToString("N0") · @(offer.InStock ? "in stock" : "out of stock")</span>
+                            }
+                        </div>
+                        <div class="slot-picker">
+                            <label class="visually-hidden" for="slot-@slot.Kind">Choose @slot.Label</label>
+                            <select id="slot-@slot.Kind" value="@selectedId" disabled="@(!_ready)" @onchange="args => SelectPart(slot.Kind, args)">
+                                <option value="">@(selected is null ? "Add " + slot.ShortName : "Replace part")</option>
+                                @if (missing)
+                                {
+                                    <option value="@selectedId" disabled>Removed from catalog</option>
+                                }
+                                @foreach (var part in PartsFor(slot.Kind))
+                                {
+                                    <option value="@part.Id">@part.Brand @part.Name</option>
+                                }
+                            </select>
+                        </div>
+                        @if (selectedId is not null)
+                        {
+                            <button type="button" class="remove-slot" title="Remove @slot.Label" aria-label="Remove @slot.Label" @onclick="() => Build.Select(slot.Kind, null)">×</button>
+                        }
+                    </article>
+                }
+            </div>
+        </div>
+
+        @{
+            var psuSlot = Slots.Single(s => s.Kind == SlotKind.Psu);
+            var selectedPsu = SelectedPart(SlotKind.Psu);
+            var psuOffer = selectedPsu is null ? null : CheapestOffer(selectedPsu.Id);
+        }
+        <article class="builder-slot psu-slot @(selectedPsu is null ? "is-empty" : "is-filled")">
+            <div class="slot-icon" aria-hidden="true">@psuSlot.Icon</div>
+            <div class="slot-details">
+                <div class="slot-label">@psuSlot.Label</div>
+                <div class="slot-hint">@(selectedPsu is null ? psuSlot.Hint : selectedPsu.Brand + " · " + selectedPsu.Name)</div>
+                @if (selectedPsu is not null && psuOffer is not null)
+                {
+                    <span class="slot-price">₱@psuOffer.PricePhp.ToString("N0") · @(psuOffer.InStock ? "in stock" : "out of stock")</span>
+                }
+            </div>
+            <div class="slot-picker">
+                <label class="visually-hidden" for="slot-psu">Choose power supply</label>
+                <select id="slot-psu" value="@SelectedId(SlotKind.Psu)" disabled="@(!_ready)" @onchange="args => SelectPart(SlotKind.Psu, args)">
+                    <option value="">@(selectedPsu is null ? "Add power supply" : "Replace part")</option>
+                    @if (SelectedId(SlotKind.Psu) is string missingPsuId && selectedPsu is null)
+                    {
+                        <option value="@missingPsuId" disabled>Removed from catalog</option>
+                    }
+                    @foreach (var part in PartsFor(SlotKind.Psu))
+                    {
+                        <option value="@part.Id">@part.Brand @part.Name</option>
+                    }
+                </select>
+            </div>
+            @if (SelectedId(SlotKind.Psu) is not null)
+            {
+                <button type="button" class="remove-slot" title="Remove power supply" aria-label="Remove power supply" @onclick="() => Build.Select(SlotKind.Psu, null)">×</button>
+            }
+        </article>
+    </section>
+
+    <aside class="build-status" aria-label="Build status">
+        <div class="status-heading">
+            <div>
+                <p class="eyebrow">Your components</p>
+                <h2>Build status</h2>
+            </div>
+            <button type="button" class="button-secondary" @onclick="Build.Clear" disabled="@(SelectedCount == 0)">Clear</button>
+        </div>
+
+        <section class="status-card total-card">
+            <div class="status-card-head"><span>ESTIMATED TOTAL</span><span>Listed prices</span></div>
+            <div class="total-price">₱@BuildTotal.ToString("N0")</div>
+            <p class="total-caption">@(SelectedCount == 0 ? "Add components to see your estimated total." : BuildTotalComplete ? $"All {SelectedCount} selected parts have listed prices." : $"Price incomplete · {PricedPartCount} of {SelectedCount} selected parts have listed prices.")</p>
+            <div class="price-breakdown">
+                @foreach (var item in SelectedWithPrices.Take(3))
+                {
+                    <span><i></i>@item.Label ₱@item.Price.ToString("N0")</span>
+                }
+            </div>
+            @if (SelectedCount > 0)
+            {
+                <p class="status-note">Some listings may be out of stock. Check each retailer before purchase.</p>
+            }
+        </section>
+
+        <div class="estimate-grid">
+            <section class="status-card estimate-card">
+                <div class="status-card-head"><span>PERFORMANCE</span><span>ESTIMATE</span></div>
+                <div class="performance-score-row">
+                    <div class="performance-score">@(performanceScore?.Score.ToString("0.#") ?? "—")<small>/ 100</small></div>
+                    <label class="use-case-select">Use case
+                        <select @bind="SelectedUseCase" aria-label="Performance use case">
+                            <option value="Gaming">Gaming</option>
+                            <option value="VideoEditing">Video editing</option>
+                            <option value="Office">Office</option>
+                        </select>
+                    </label>
+                </div>
+                <div class="performance-meter" role="meter" aria-label="Estimated performance score" aria-valuemin="0" aria-valuemax="100" aria-valuenow="@(performanceScore is null ? 0 : performanceScore.Score)"><span style="width:@performanceMeterWidth"></span></div>
+                <p class="status-note">@(performanceScore is null ? "Choose a CPU and GPU with benchmark scores to see an estimate." : $"CPU {performanceScore.CpuScore:0.#} · GPU {performanceScore.GpuScore:0.#} · {WeightsFor(SelectedUseCase)}")</p>
+                <div class="bottleneck-status @(bottleneck is null ? "waiting" : bottleneck.Level.ToString().ToLowerInvariant())">@(bottleneck?.Message ?? "Bottleneck estimate needs CPU and GPU benchmark scores.")</div>
+                <div class="estimate-legend">PassMark benchmark based · estimates only</div>
+            </section>
+            <section class="status-card estimate-card power-card">
+                <div class="status-card-head"><span>POWER</span><span>ESTIMATE</span></div>
+                @if (powerEstimate is not null)
+                {
+                    <div class="power-value">@powerEstimate.LoadW <small>W estimated load</small></div>
+                    <div class="power-meter"><span style="width:@powerMeterWidth"></span><i style="left:@recommendedMeterPosition"></i></div>
+                    <div class="power-range"><span>0 W</span><span>1,200 W</span></div>
+                    <p class="power-recommendation">@(powerEstimate.RecommendedPsuW is int recommended ? $"Recommended PSU: {recommended} W" : "Load exceeds the supported PSU recommendation range")</p>
+                    <p class="status-note">Includes CPU and GPU power plus 80 W for the rest of the system. Recommendation adds 30% headroom.</p>
+                }
+                else
+                {
+                    <div class="power-empty">Choose a CPU and GPU to estimate power use.</div>
+                }
+            </section>
+        </div>
+
+        <section class="status-card compatibility-card">
+            <div class="status-card-head"><span>COMPATIBILITY</span><span>@passCount pass · @noteCount notes · @errorCount issues</span></div>
+            <div class="compatibility-empty">
+                <div class="compatibility-ring"><span>@passCount<small>/11</small></span></div>
+                <p>Checks update with your selected parts. Notes indicate a close fit or missing specification data.</p>
+            </div>
+            <div class="compatibility-list">
+                @foreach (var result in compatibilityResults)
+                {
+                    <div>
+                        <span class="compat-dot @result.Status.ToString().ToLowerInvariant()"></span>
+                        <span><strong>@result.RuleId</strong> · @result.Message</span>
+                        <em>@result.Status</em>
+                    </div>
+                }
+            </div>
+        </section>
+    </aside>
+</div>
+
+@implements IAsyncDisposable
+
+@code {
+    private sealed record SlotDefinition(SlotKind Kind, string Label, string ShortName, string Hint, string Icon);
+    private sealed record PriceLine(string Label, decimal Price);
+
+    private static readonly SlotDefinition[] Slots =
+    [
+        new(SlotKind.Case, "CASE", "case", "Frame for everything below", "▣"),
+        new(SlotKind.Motherboard, "MOTHERBOARD", "motherboard", "Choose your platform", "▦"),
+        new(SlotKind.Cooler, "CPU COOLER", "cooler", "Air or liquid cooling", "◉"),
+        new(SlotKind.Cpu, "CPU", "CPU", "Choose a processor", "▧"),
+        new(SlotKind.Memory, "MEMORY", "memory", "DDR5 · system memory", "▤"),
+        new(SlotKind.Storage, "STORAGE", "storage", "M.2 / SATA storage", "▱"),
+        new(SlotKind.Gpu, "GPU", "GPU", "Choose a graphics card", "▰"),
+        new(SlotKind.Psu, "POWER SUPPLY", "power supply", "Provides power to your build", "ϟ")
+    ];
+
+    private bool _ready;
+    private string? _sessionError;
+    private PerformanceUseCase SelectedUseCase { get; set; } = PerformanceUseCase.Gaming;
+
+    protected override void OnInitialized() => Build.Changed += OnBuildChanged;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+            return;
+
+        try
+        {
+            var savedParts = await BrowserSession.LoadActiveBuildAsync();
+            Build.Restore(savedParts);
+        }
+        catch (JSException)
+        {
+            _sessionError = "This browser blocked tab storage. Parts can still be selected, but they will not survive refresh.";
+            Build.Restore([]);
+        }
+
+        _ready = true;
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private void OnBuildChanged() => _ = InvokeAsync(async () =>
+    {
+        StateHasChanged();
+        if (!_ready || _sessionError is not null)
+            return;
+
+        try
+        {
+            var partIds = Build.SelectedParts.ToDictionary(entry => entry.Key.ToString(), entry => entry.Value);
+            await BrowserSession.SaveActiveBuildAsync(partIds);
+        }
+        catch (JSException)
+        {
+            _sessionError = "Tab storage became unavailable. Recent changes may not survive refresh.";
+            StateHasChanged();
+        }
+    });
+
+    public ValueTask DisposeAsync()
+    {
+        Build.Changed -= OnBuildChanged;
+        return ValueTask.CompletedTask;
+    }
+
+    private int SelectedCount => Build.SelectedParts.Count;
+    private IEnumerable<PriceLine> SelectedWithPrices => Build.SelectedParts
+        .Select(entry => (Slot: entry.Key, Part: Catalog.Current?.Data.Parts.FirstOrDefault(p => p.Id == entry.Value), Offer: CheapestOffer(entry.Value)))
+        .Where(entry => entry.Part is not null && entry.Offer is not null)
+        .Select(entry => new PriceLine(Slots.First(slot => slot.Kind == entry.Slot).ShortName.ToUpperInvariant(), entry.Offer!.PricePhp));
+    private int PricedPartCount => SelectedWithPrices.Count();
+    private decimal BuildTotal => SelectedWithPrices.Sum(item => item.Price);
+
+    private PartCatalog CurrentCatalog => new(Catalog.Current?.Data.Parts ?? []);
+    private PcBuilder.Core.Models.Build CurrentBuild => new(Build.SelectedParts.ToDictionary(entry => entry.Key, entry => (string?)entry.Value));
+    private Part? SelectedPart(SlotKind slot) => SelectedId(slot) is string id
+        ? Catalog.Current?.Data.Parts.FirstOrDefault(part => part.Id.Equals(id, StringComparison.OrdinalIgnoreCase))
+        : null;
+
+    private string? SelectedId(SlotKind slot) => Build.SelectedParts.GetValueOrDefault(slot);
+
+    private IEnumerable<Part> PartsFor(SlotKind slot)
+    {
+        var parts = Catalog.Current?.Data.Parts ?? [];
+        var type = slot switch
+        {
+            SlotKind.Cpu => typeof(CpuPart),
+            SlotKind.Motherboard => typeof(MotherboardPart),
+            SlotKind.Memory => typeof(MemoryPart),
+            SlotKind.Gpu => typeof(GpuPart),
+            SlotKind.Storage => typeof(StoragePart),
+            SlotKind.Psu => typeof(PsuPart),
+            SlotKind.Case => typeof(CasePart),
+            SlotKind.Cooler => typeof(CoolerPart),
+            _ => typeof(Part)
+        };
+        return parts.Where(type.IsInstanceOfType).OrderBy(part => part.Brand).ThenBy(part => part.Name);
+    }
+
+    private void SelectPart(SlotKind slot, ChangeEventArgs args) => Build.Select(slot, args.Value?.ToString());
+
+    private bool BuildTotalComplete => Build.SelectedParts.Values.All(id => CheapestOffer(id) is not null);
+
+    private static string WeightsFor(PerformanceUseCase useCase) => useCase switch
+    {
+        PerformanceUseCase.Gaming => "30% CPU / 70% GPU",
+        PerformanceUseCase.VideoEditing => "50% CPU / 50% GPU",
+        PerformanceUseCase.Office => "70% CPU / 30% GPU",
+        _ => ""
+    };
+
+    private PriceOffer? CheapestOffer(string partId) => PriceSelector.Select(Catalog.Current?.Data.PriceOffers
+        .Where(offer => offer.PartId.Equals(partId, StringComparison.OrdinalIgnoreCase)) ?? []);
+}

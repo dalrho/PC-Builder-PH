@@ -1,0 +1,98 @@
+﻿@page "/parts/{Category}/{Id}"
+@using PcBuilder.Core.Models
+@using PcBuilder.Data.Catalog
+@inject CatalogStore Catalog
+
+<PageTitle>@(Part?.Name ?? "Part details") | PC Builder PH</PageTitle>
+
+@if (Part is null)
+{
+    <div class="empty-state">
+        <h1>Part not found</h1>
+        <p>This product may have been removed from the local catalog.</p>
+        <a class="button-secondary" href="/parts/@Category">Back to @Category parts</a>
+    </div>
+}
+else
+{
+    <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="/parts/@Category">Browse parts</a><span>/</span><a href="/parts/@Category">@CategoryName</a><span>/</span><span>@Part.Name</span>
+    </nav>
+
+    <section class="detail-hero">
+        <article class="detail-product">
+            <div class="product-visual" aria-hidden="true">
+                <svg viewBox="0 0 32 32"><rect x="4" y="6" width="24" height="20" rx="3"/><path d="M10 12h12M10 17h12M10 22h5"/><circle cx="23" cy="22" r="1"/></svg>
+            </div>
+            <div>
+                <p class="eyebrow">@Part.Brand · @CategoryName</p>
+                <h1 class="product-name">@Part.Name</h1>
+                <div class="product-specs">
+                    @foreach (var spec in Specs)
+                    {
+                        <span class="spec-pill">@spec.Value</span>
+                    }
+                </div>
+                <a class="button-secondary" href="@Part.SpecSourceUrl" target="_blank" rel="noopener noreferrer">Manufacturer specifications ↗</a>
+            </div>
+        </article>
+        <aside class="detail-fit">
+            <h2>Why it fits</h2>
+            <div class="fit-line"><span class="fit-check">✓</span><span>Product specifications are sourced from the manufacturer.</span></div>
+            <div class="fit-line"><span class="fit-check">✓</span><span>Price data is maintained locally and dated.</span></div>
+            <div class="fit-line"><span class="fit-check">✓</span><span>Compatibility checks run in the builder as components are selected.</span></div>
+        </aside>
+    </section>
+
+    <section class="detail-panel">
+        <h2>Where to buy</h2>
+        @if (Offers.Count == 0)
+        {
+            <p class="page-subtitle">No retailer offers are listed for this product.</p>
+        }
+        else
+        {
+            @foreach (var offer in Offers)
+            {
+                <div class="offer-row">
+                    <div>
+                        <div class="offer-store">@offer.Store</div>
+                        <div class="offer-meta">Updated @offer.Updated.ToString("dd MMM yyyy") · @(offer.InStock ? "In stock" : "Out of stock")</div>
+                    </div>
+                    <div class="offer-price">₱@offer.PricePhp.ToString("N0")</div>
+                    <a class="offer-link" href="@offer.Url" target="_blank" rel="noopener noreferrer">Visit store ↗</a>
+                </div>
+            }
+            <p class="notice">Offers are maintained manually. Check the retailer page for current availability and price before purchasing.</p>
+        }
+    </section>
+}
+
+@code {
+    [Parameter] public string Category { get; set; } = "";
+    [Parameter] public string Id { get; set; } = "";
+
+    private Part? Part => Catalog.Current?.Data.Parts.FirstOrDefault(p => p.Id.Equals(Id, StringComparison.OrdinalIgnoreCase));
+    private IReadOnlyList<PriceOffer> Offers => Catalog.Current?.Data.PriceOffers
+        .Where(o => o.PartId.Equals(Id, StringComparison.OrdinalIgnoreCase))
+        .OrderByDescending(o => o.InStock)
+        .ThenBy(o => o.PricePhp)
+        .ToArray() ?? [];
+    private string CategoryName => Category.Replace('-', ' ');
+
+    private IReadOnlyList<(string Label, string Value)> Specs => Part switch
+    {
+        CpuPart cpu => Values(("Socket", cpu.Socket), ("Cores / threads", $"{cpu.Cores} / {cpu.Threads}"), ("Base / boost", $"{cpu.BaseGhz:0.0} / {cpu.BoostGhz:0.0} GHz"), ("TDP", cpu.TdpW is null ? "" : $"{cpu.TdpW} W")),
+        MotherboardPart board => Values(("Socket", board.Socket), ("Chipset", board.Chipset), ("Form factor", board.FormFactor), ("Memory", board.RamType), ("Memory slots", board.RamSlots?.ToString())),
+        MemoryPart memory => Values(("Type", memory.RamType), ("Capacity", memory.KitCapacityGb is null ? "" : $"{memory.KitCapacityGb} GB"), ("Speed", memory.SpeedMhz is null ? "" : $"{memory.SpeedMhz} MT/s"), ("Modules", memory.Modules?.ToString())),
+        GpuPart gpu => Values(("Chipset", gpu.Chipset), ("Memory", gpu.VramGb is null ? "" : $"{gpu.VramGb} GB"), ("Card length", gpu.LengthMm is null ? "" : $"{gpu.LengthMm} mm"), ("Power", gpu.TdpW is null ? "" : $"{gpu.TdpW} W")),
+        StoragePart storage => Values(("Drive type", storage.Kind), ("Capacity", storage.CapacityGb is null ? "" : $"{storage.CapacityGb} GB"), ("Interface", storage.Interface), ("Form factor", storage.FormFactor)),
+        PsuPart psu => Values(("Wattage", psu.Wattage is null ? "" : $"{psu.Wattage} W"), ("Efficiency", psu.Efficiency), ("Modular", psu.Modular == true ? "Yes" : "No"), ("PCIe 8-pin", psu.Pcie8PinCount?.ToString())),
+        CasePart pcCase => Values(("Motherboard support", string.Join(", ", pcCase.SupportedForms)), ("Maximum GPU length", pcCase.MaxGpuMm is null ? "" : $"{pcCase.MaxGpuMm} mm"), ("Maximum cooler height", pcCase.MaxCoolerMm is null ? "" : $"{pcCase.MaxCoolerMm} mm"), ("Color", pcCase.Color)),
+        CoolerPart cooler => Values(("Cooler type", cooler.Kind), ("Sockets", string.Join(", ", cooler.Sockets)), ("Height", cooler.HeightMm is null ? "" : $"{cooler.HeightMm} mm"), ("Radiator", cooler.RadiatorMm is null ? "" : $"{cooler.RadiatorMm} mm")),
+        _ => []
+    };
+
+    private static IReadOnlyList<(string Label, string Value)> Values(params (string Label, string? Value)[] items) =>
+        items.Where(item => !string.IsNullOrWhiteSpace(item.Value)).Select(item => (item.Label, item.Value!)).ToArray();
+}

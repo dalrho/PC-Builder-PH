@@ -1,0 +1,64 @@
+﻿@inherits LayoutComponentBase
+@using PcBuilder.Core.Models
+@using PcBuilder.Data.Catalog
+@using PcBuilder.Web.Services
+@inject CatalogStore Catalog
+@inject CatalogSearchState SearchState
+@inject BuildState BuildState
+@inject NavigationManager Navigation
+@inject IWebHostEnvironment HostEnvironment
+
+<div class="app-shell">
+    <header class="topbar">
+        <a class="brand" href="/" aria-label="PC Builder PH home">PC Builder <span>PH</span></a>
+        <label class="global-search">
+            <span aria-hidden="true">⌕</span>
+            <input aria-label="Search parts" placeholder="Search parts, e.g. Ryzen 5, RTX 4060" value="@SearchState.Query" @oninput="UpdateSearch" />
+            <kbd>⌘ K</kbd>
+        </label>
+    <a class="build-total" href="/">Build total <strong>@(BuildTotalComplete ? "₱" + BuildTotal.ToString("N0") : "₱" + BuildTotal.ToString("N0") + " + ?")</strong></a>
+    </header>
+
+    <aside class="sidebar" aria-label="Main navigation">
+        <a class="rail-link @(IsCurrent("/") ? "active" : "")" href="/" title="Build" aria-label="Build"><span>⌂</span></a>
+        <a class="rail-link @(IsCurrent("/parts") ? "active" : "")" href="/parts/gpu" title="Browse parts" aria-label="Browse parts"><span>▦</span></a>
+        <a class="rail-link @(IsCurrent("/budget") ? "active" : "")" href="/budget" title="Budget mode" aria-label="Budget mode"><span>◉</span></a>
+        <a class="rail-link" href="/compare" title="Compare builds" aria-label="Compare builds"><span>⇄</span></a>
+        <a class="rail-link" href="/credits" title="Credits and sources" aria-label="Credits and sources"><span>ⓘ</span></a>
+        @if (HostEnvironment.IsDevelopment())
+        {
+            <a class="rail-link" href="/data-check" title="Catalog data check" aria-label="Catalog data check"><span>✓</span></a>
+        }
+    </aside>
+
+    <main class="main-content">
+        @Body
+    </main>
+</div>
+
+@implements IDisposable
+
+@code {
+    private IEnumerable<PriceOffer?> SelectedOffers => BuildState.SelectedParts.Values.Select(id => PriceSelector.Select(
+        Catalog.Current?.Data.PriceOffers.Where(offer => offer.PartId.Equals(id, StringComparison.OrdinalIgnoreCase)) ?? []));
+    private decimal BuildTotal => SelectedOffers.Sum(offer => offer?.PricePhp ?? 0);
+    private bool BuildTotalComplete => SelectedOffers.All(offer => offer is not null);
+
+    protected override void OnInitialized() => BuildState.Changed += OnBuildChanged;
+
+    private void UpdateSearch(ChangeEventArgs args) => SearchState.SetQuery(args.Value?.ToString());
+
+    private bool IsCurrent(string route) => route == "/"
+        ? Navigation.ToBaseRelativePath(Navigation.Uri).Length == 0
+        : Navigation.ToBaseRelativePath(Navigation.Uri).StartsWith(route.TrimStart('/'), StringComparison.OrdinalIgnoreCase);
+
+    private void OnBuildChanged() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose() => BuildState.Changed -= OnBuildChanged;
+}
+
+<div id="blazor-error-ui" data-nosnippet>
+    An unhandled error has occurred.
+    <a href="." class="reload">Reload</a>
+    <span class="dismiss">🗙</span>
+</div>
