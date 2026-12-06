@@ -14,22 +14,21 @@
         <label class="global-search">
             <span aria-hidden="true">⌕</span>
             <input aria-label="Search parts" placeholder="Search parts, e.g. Ryzen 5, RTX 4060" value="@SearchState.Query" @oninput="UpdateSearch" />
-            <kbd>⌘ K</kbd>
         </label>
     <a class="build-total" href="/">Build total <strong>@(BuildTotalComplete ? "₱" + BuildTotal.ToString("N0") : "₱" + BuildTotal.ToString("N0") + " + ?")</strong></a>
     </header>
 
-    <aside class="sidebar" aria-label="Main navigation">
-        <a class="rail-link @(IsCurrent("/") ? "active" : "")" href="/" title="Build" aria-label="Build"><span>⌂</span></a>
-        <a class="rail-link @(IsCurrent("/parts") ? "active" : "")" href="/parts/gpu" title="Browse parts" aria-label="Browse parts"><span>▦</span></a>
-        <a class="rail-link @(IsCurrent("/budget") ? "active" : "")" href="/budget" title="Budget mode" aria-label="Budget mode"><span>◉</span></a>
-        <a class="rail-link" href="/compare" title="Compare builds" aria-label="Compare builds"><span>⇄</span></a>
-        <a class="rail-link" href="/credits" title="Credits and sources" aria-label="Credits and sources"><span>ⓘ</span></a>
+    <nav class="sidebar" aria-label="Main navigation">
+        <a class="rail-link @(IsCurrent("/") ? "active" : "")" href="/" title="Build" aria-label="Build" aria-current="@(IsCurrent("/") ? "page" : null)"><span aria-hidden="true">⌂</span></a>
+        <a class="rail-link @(IsCurrent("/parts") ? "active" : "")" href="/parts/gpu" title="Browse parts" aria-label="Browse parts" aria-current="@(IsCurrent("/parts") ? "page" : null)"><span aria-hidden="true">▦</span></a>
+        <a class="rail-link @(IsCurrent("/budget") ? "active" : "")" href="/budget" title="Budget mode" aria-label="Budget mode" aria-current="@(IsCurrent("/budget") ? "page" : null)"><span aria-hidden="true">◉</span></a>
+        <a class="rail-link @(IsCurrent("/compare") ? "active" : "")" href="/compare" title="Compare builds" aria-label="Compare builds" aria-current="@(IsCurrent("/compare") ? "page" : null)"><span aria-hidden="true">⇄</span></a>
+        <a class="rail-link @(IsCurrent("/credits") ? "active" : "")" href="/credits" title="Credits and sources" aria-label="Credits and sources" aria-current="@(IsCurrent("/credits") ? "page" : null)"><span aria-hidden="true">ⓘ</span></a>
         @if (HostEnvironment.IsDevelopment())
         {
-            <a class="rail-link" href="/data-check" title="Catalog data check" aria-label="Catalog data check"><span>✓</span></a>
+            <a class="rail-link @(IsCurrent("/data-check") ? "active" : "")" href="/data-check" title="Catalog data check" aria-label="Catalog data check" aria-current="@(IsCurrent("/data-check") ? "page" : null)"><span aria-hidden="true">✓</span></a>
         }
-    </aside>
+    </nav>
 
     <main class="main-content">
         @Body

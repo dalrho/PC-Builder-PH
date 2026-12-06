@@ -1,0 +1,179 @@
+@page "/b/{Code}"
+@using PcBuilder.Core.Compatibility
+@using PcBuilder.Core.Models
+@using PcBuilder.Core.Sharing
+@using PcBuilder.Data.Catalog
+@using PcBuilder.Web.Services
+@inject CatalogStore Catalog
+@inject CompatibilityEngine Compatibility
+@inject BuildState BuilderState
+@inject SessionStore BrowserSession
+@inject NavigationManager Navigation
+
+<PageTitle>Shared build | PC Builder PH</PageTitle>
+
+<section class="page-heading">
+    <div>
+        <p class="eyebrow">Shared PC build</p>
+        <h1>Build preview</h1>
+        <p class="page-subtitle">This shared build is read-only. Copy it into your builder to make changes.</p>
+    </div>
+    <a class="button-secondary" href="/">Open builder</a>
+</section>
+
+@if (!_validCode)
+{
+    <section class="empty-state">
+        <h2>This share link is invalid</h2>
+        <p>The code must contain eight part slots. Ask the sender for a fresh link.</p>
+        <a class="button-primary" href="/">Start a build</a>
+    </section>
+}
+else
+{
+    <div class="shared-build-toolbar">
+        <div>
+            <strong>Read-only preview</strong>
+            <span>Shared links include selected part IDs, not saved prices or stock.</span>
+        </div>
+        <button type="button" class="button-primary" @onclick="CopyToBuilderAsync">Copy to my builder</button>
+    </div>
+    @if (_feedback is not null)
+    {
+        <p class="session-status" role="status">@_feedback</p>
+    }
+
+    <section class="shared-build-summary">
+        <div class="shared-build-total">
+            <span>LISTED PRICE SUBTOTAL</span>
+            <strong>₱@Total.ToString("N0")</strong>
+            <small>@(IsComplete ? "All selected parts have listed prices." : $"Price incomplete · {PricedCount} of {SelectedCount} selected parts priced.")</small>
+        </div>
+        <div class="shared-build-rules">
+            <h2>Compatibility</h2>
+            @foreach (var result in Rules)
+            {
+                <p class="compatibility-result @result.Status.ToString().ToLowerInvariant()"><strong>@result.RuleId · @result.Status</strong><br />@result.Message</p>
+            }
+        </div>
+    </section>
+
+    <section class="shared-parts" aria-label="Shared components">
+        @foreach (var slot in Slots)
+        {
+            var id = _build.PartIds.GetValueOrDefault(slot);
+            var part = id is null ? null : FindPart(id);
+            var offer = part is null ? null : CheapestOffer(part.Id);
+            <article class="shared-part @(part is null && id is not null ? "is-removed" : "")">
+                <span class="shared-slot-icon" aria-hidden="true">@SlotIcon(slot)</span>
+                <div class="shared-part-info">
+                    <p class="eyebrow">@slot</p>
+                    @if (id is null)
+                    {
+                        <h2>Not selected</h2>
+                    }
+                    else if (part is null)
+                    {
+                        <h2>Part removed from catalog</h2>
+                        <p class="session-status">Saved ID: @id</p>
+                    }
+                    else
+                    {
+                        <h2>@part.Brand @part.Name</h2>
+                        <a href="/parts/@CategorySlug(slot)/@part.Id">View part details</a>
+                    }
+                </div>
+                <div class="shared-part-price">
+                    @if (offer is not null)
+                    {
+                        <strong>₱@offer.PricePhp.ToString("N0")</strong>
+                        <small>@offer.Store · @(offer.InStock ? "in stock" : "out of stock")</small>
+                    }
+                    else if (part is not null)
+                    {
+                        <small>Price unavailable</small>
+                    }
+                </div>
+            </article>
+        }
+    </section>
+}
+
+@code {
+    private static readonly SlotKind[] Slots =
+    [
+        SlotKind.Cpu,
+        SlotKind.Motherboard,
+        SlotKind.Memory,
+        SlotKind.Gpu,
+        SlotKind.Storage,
+        SlotKind.Psu,
+        SlotKind.Case,
+        SlotKind.Cooler
+    ];
+
+    [Parameter] public string? Code { get; set; }
+
+    private Build _build = new(new Dictionary<SlotKind, string?>());
+    private bool _validCode;
+    private string? _feedback;
+    private PartCatalog CurrentCatalog => new(Catalog.Current?.Data.Parts ?? []);
+    private IReadOnlyList<PriceOffer> Offers => Catalog.Current?.Data.PriceOffers ?? [];
+    private IReadOnlyList<RuleResult> Rules => _validCode ? Compatibility.Evaluate(_build, CurrentCatalog) : [];
+    private int SelectedCount => _build.PartIds.Values.Count(value => value is not null);
+    private int PricedCount => _build.PartIds.Values.Where(value => value is not null).Count(value => FindPart(value!) is not null && CheapestOffer(value!) is not null);
+    private decimal Total => _build.PartIds.Values.Where(value => value is not null).Sum(value => CheapestOffer(value!)?.PricePhp ?? 0);
+    private bool IsComplete => SelectedCount == Slots.Length && PricedCount == Slots.Length;
+
+    protected override void OnParametersSet()
+    {
+        _validCode = ShareCodec.TryDecode(Code, out _build);
+    }
+
+    private Part? FindPart(string id) => Catalog.Current?.Data.Parts.FirstOrDefault(part => part.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
+    private PriceOffer? CheapestOffer(string id) => PriceSelector.Select(Offers.Where(offer => offer.PartId.Equals(id, StringComparison.OrdinalIgnoreCase)));
+
+    private async Task CopyToBuilderAsync()
+    {
+        var partIds = _build.PartIds
+            .Where(entry => entry.Value is not null)
+            .ToDictionary(entry => entry.Key.ToString(), entry => entry.Value!);
+
+        try
+        {
+            await BrowserSession.SaveActiveBuildAsync(partIds);
+            BuilderState.Restore(partIds);
+            Navigation.NavigateTo("/");
+        }
+        catch (JSException)
+        {
+            _feedback = "Tab storage is unavailable, so this build could not be copied into your builder.";
+        }
+    }
+
+    private static string SlotIcon(SlotKind slot) => slot switch
+    {
+        SlotKind.Cpu => "▧",
+        SlotKind.Motherboard => "▦",
+        SlotKind.Memory => "▤",
+        SlotKind.Gpu => "▰",
+        SlotKind.Storage => "▱",
+        SlotKind.Psu => "ϟ",
+        SlotKind.Case => "▣",
+        SlotKind.Cooler => "◉",
+        _ => "•"
+    };
+
+    private static string CategorySlug(SlotKind slot) => slot switch
+    {
+        SlotKind.Cpu => "cpu",
+        SlotKind.Motherboard => "motherboard",
+        SlotKind.Memory => "memory",
+        SlotKind.Gpu => "gpu",
+        SlotKind.Storage => "storage",
+        SlotKind.Psu => "psu",
+        SlotKind.Case => "case",
+        SlotKind.Cooler => "cooler",
+        _ => string.Empty
+    };
+}

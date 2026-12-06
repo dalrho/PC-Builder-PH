@@ -13,13 +13,13 @@
         <h1>Browse parts</h1>
         <p class="page-subtitle">Find the right component for your next build.</p>
     </div>
-    <div class="result-count">@FilteredParts.Count() parts</div>
+    <div class="result-count" aria-live="polite">@FilteredParts.Count() parts</div>
 </section>
 
 <nav class="category-tabs" aria-label="Part categories">
     @foreach (var category in Categories)
     {
-        <a class="category-tab @(category.Slug == CategorySlug ? "selected" : "")" href="/parts/@category.Slug">
+        <a class="category-tab @(category.Slug == CategorySlug ? "selected" : "")" href="/parts/@category.Slug" aria-current="@(category.Slug == CategorySlug ? "page" : null)">
             <span aria-hidden="true">@category.Icon</span>@category.Name
         </a>
     }

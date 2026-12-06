@@ -1,0 +1,335 @@
+@page "/compare"
+@using PcBuilder.Core.Compatibility
+@using PcBuilder.Core.Models
+@using PcBuilder.Core.Performance
+@using PcBuilder.Core.Sharing
+@using PcBuilder.Data.Catalog
+@using PcBuilder.Web.Services
+@inject CatalogStore Catalog
+@inject SessionStore BrowserSession
+@inject CompatibilityEngine Compatibility
+@inject PerformanceScorer PerformanceScorer
+@inject NavigationManager Navigation
+
+<PageTitle>Compare builds | PC Builder PH</PageTitle>
+
+<section class="page-heading">
+    <div>
+        <p class="eyebrow">Build workspace</p>
+        <h1>Compare builds</h1>
+        <p class="page-subtitle">Save up to three builds in this browser tab, compare their parts, and share or export each one.</p>
+    </div>
+    <a class="button-secondary" href="/">Back to builder</a>
+</section>
+
+@if (!_ready)
+{
+    <p class="session-status">Loading this tab’s saved comparisons…</p>
+}
+else if (_storageError is not null)
+{
+    <p class="notice" role="alert">@_storageError</p>
+}
+else if (_builds.Count == 0)
+{
+    <section class="empty-state compare-empty">
+        <h2>No builds saved yet</h2>
+        <p>Choose parts in the builder, then select “Save to compare.” Saved builds stay in this browser tab.</p>
+        <a class="button-primary" href="/">Open builder</a>
+    </section>
+}
+else
+{
+    <div class="compare-toolbar">
+        <span>@_builds.Count of 3 comparison slots used</span>
+        <button type="button" class="button-secondary" @onclick="ClearAllAsync">Remove all saved builds</button>
+    </div>
+    @if (_feedback is not null)
+    {
+        <p class="session-status" role="status">@_feedback</p>
+    }
+
+    <div class="compare-columns">
+        @foreach (var saved in _builds)
+        {
+            var build = ToBuild(saved);
+            var view = CreateView(saved, build);
+            <article class="compare-column">
+                <header class="compare-column-heading">
+                    <div>
+                        <p class="eyebrow">Saved @saved.SavedAt.ToLocalTime().ToString("dd MMM yyyy")</p>
+                        <h2>@saved.Name</h2>
+                    </div>
+                    <button type="button" class="icon-button" title="Remove @saved.Name" aria-label="Remove @saved.Name" @onclick="() => RemoveAsync(saved.Id)">×</button>
+                </header>
+
+                <section class="compare-total">
+                    <span>LISTED PRICE SUBTOTAL</span>
+                    <strong>₱@view.Total.ToString("N0")</strong>
+                    <small>@(view.IsComplete ? "All eight parts have prices." : $"Incomplete · {view.PricedCount} of 8 parts have listed prices.")</small>
+                </section>
+
+                <section class="compare-components" aria-label="@saved.Name components">
+                    @foreach (var slot in Slots)
+                    {
+                        var id = build.PartIds.GetValueOrDefault(slot.Kind);
+                        var part = id is null ? null : FindPart(id);
+                        var offer = part is null ? null : CheapestOffer(part.Id);
+                        <div class="compare-component">
+                            <span class="compare-slot-label">@slot.Label</span>
+                            <div>
+                                @if (id is null)
+                                {
+                                    <strong class="compare-empty-slot">Not selected</strong>
+                                }
+                                else if (part is null)
+                                {
+                                    <strong class="compare-removed">Removed from catalog</strong>
+                                    <small>@id</small>
+                                }
+                                else
+                                {
+                                    <strong>@part.Brand @part.Name</strong>
+                                    <small>@Describe(part)</small>
+                                }
+                            </div>
+                            <div class="compare-offer">
+                                @if (offer is not null)
+                                {
+                                    <strong>₱@offer.PricePhp.ToString("N0")</strong>
+                                    <small>@offer.Store · @(offer.InStock ? "in stock" : "out of stock")</small>
+                                }
+                                else if (id is not null && part is not null)
+                                {
+                                    <small>Price unavailable</small>
+                                }
+                            </div>
+                        </div>
+                    }
+                </section>
+
+                <section class="compare-checks">
+                    <h3>Compatibility</h3>
+                    @foreach (var result in view.Rules)
+                    {
+                        <p class="compatibility-result @result.Status.ToString().ToLowerInvariant()"><strong>@result.RuleId · @result.Status</strong><br />@result.Message</p>
+                    }
+                </section>
+
+                <section class="compare-share">
+                    <label for="share-url-@saved.Id">Share link</label>
+                    <input id="share-url-@saved.Id" readonly value="@ShareUrl(build)" aria-label="Share link for @saved.Name" />
+                    <div class="compare-actions">
+                        <button type="button" class="button-secondary" @onclick="() => CopyShareAsync(build)">Copy link</button>
+                        <button type="button" class="button-secondary" @onclick="() => ExportAsync(saved, view)">Export .txt</button>
+                    </div>
+                </section>
+            </article>
+        }
+    </div>
+}
+
+@code {
+    private sealed record SlotDefinition(SlotKind Kind, string Label);
+    private sealed record BuildView(decimal Total, int PricedCount, bool IsComplete, IReadOnlyList<RuleResult> Rules);
+
+    private static readonly SlotDefinition[] Slots =
+    [
+        new(SlotKind.Cpu, "CPU"),
+        new(SlotKind.Motherboard, "Motherboard"),
+        new(SlotKind.Memory, "Memory"),
+        new(SlotKind.Gpu, "GPU"),
+        new(SlotKind.Storage, "Storage"),
+        new(SlotKind.Psu, "Power supply"),
+        new(SlotKind.Case, "Case"),
+        new(SlotKind.Cooler, "CPU cooler")
+    ];
+
+    private List<SavedBuild> _builds = [];
+    private bool _ready;
+    private string? _storageError;
+    private string? _feedback;
+    private PartCatalog CurrentCatalog => new(Catalog.Current?.Data.Parts ?? []);
+    private IReadOnlyList<PriceOffer> Offers => Catalog.Current?.Data.PriceOffers ?? [];
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+            return;
+
+        try
+        {
+            _builds = (await BrowserSession.LoadComparedBuildsAsync())
+                .Where(IsValidSavedBuild)
+                .Take(3)
+                .ToList();
+        }
+        catch (JSException)
+        {
+            _storageError = "This browser blocked tab storage. Saved comparisons are unavailable.";
+        }
+
+        _ready = true;
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private static bool IsValidSavedBuild(SavedBuild saved) =>
+        !string.IsNullOrWhiteSpace(saved.Id) &&
+        !string.IsNullOrWhiteSpace(saved.Name) &&
+        saved.PartIds is not null;
+
+    private Build ToBuild(SavedBuild saved)
+    {
+        var ids = new Dictionary<SlotKind, string?>();
+        foreach (var (slotName, partId) in saved.PartIds)
+        {
+            if (Enum.TryParse<SlotKind>(slotName, true, out var slot) && Enum.IsDefined(slot) &&
+                !string.IsNullOrWhiteSpace(partId) && partId.All(character => char.IsAsciiLetterLower(character) || char.IsAsciiDigit(character) || character == '-'))
+                ids[slot] = partId;
+        }
+        return new Build(ids);
+    }
+
+    private BuildView CreateView(SavedBuild saved, Build build)
+    {
+        var pricedCount = build.PartIds.Values.Count(id => id is not null && CheapestOffer(id) is not null);
+        var rules = Compatibility.Evaluate(build, CurrentCatalog);
+        return new BuildView(
+            build.PartIds.Values.Where(id => id is not null).Sum(id => CheapestOffer(id!)?.PricePhp ?? 0),
+            pricedCount,
+            Enum.GetValues<SlotKind>().All(slot => build.PartIds.GetValueOrDefault(slot) is string id && FindPart(id) is not null && CheapestOffer(id) is not null),
+            rules);
+    }
+
+    private Part? FindPart(string id) => Catalog.Current?.Data.Parts.FirstOrDefault(part => part.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
+    private PriceOffer? CheapestOffer(string id) => PriceSelector.Select(Offers.Where(offer => offer.PartId.Equals(id, StringComparison.OrdinalIgnoreCase)));
+
+    private static string Describe(Part part) => part switch
+    {
+        CpuPart cpu => $"{cpu.Cores} cores · {cpu.Socket}",
+        MotherboardPart board => $"{board.Chipset} · {board.FormFactor} · {board.RamType}",
+        MemoryPart memory => $"{memory.KitCapacityGb}GB · {memory.SpeedMhz}MHz · {memory.RamType}",
+        GpuPart gpu => $"{gpu.VramGb}GB VRAM · {gpu.LengthMm}mm · {gpu.TdpW}W",
+        StoragePart storage => $"{storage.CapacityGb}GB · {storage.Kind} · {storage.Interface}",
+        PsuPart psu => $"{psu.Wattage}W · {psu.Efficiency}",
+        CasePart pcCase => $"{string.Join(", ", pcCase.SupportedForms)} · GPU clearance {pcCase.MaxGpuMm}mm",
+        CoolerPart cooler => $"{cooler.Kind} · {cooler.HeightMm}mm · {cooler.RatedTdpW}W rated",
+        _ => part.Name
+    };
+
+    private string ShareUrl(Build build)
+    {
+        try
+        {
+            return Navigation.ToAbsoluteUri($"/b/{ShareCodec.Encode(build)}").ToString();
+        }
+        catch (ArgumentException)
+        {
+            return string.Empty;
+        }
+    }
+
+    private async Task CopyShareAsync(Build build)
+    {
+        var url = ShareUrl(build);
+        if (string.IsNullOrWhiteSpace(url))
+        {
+            _feedback = "This saved build contains an invalid part ID and cannot be shared.";
+            return;
+        }
+
+        try
+        {
+            _feedback = await BrowserSession.CopyTextAsync(url)
+                ? "Share link copied."
+                : "Clipboard access was blocked. The share link remains visible in its field.";
+        }
+        catch (JSException)
+        {
+            _feedback = "Clipboard access was blocked. The share link remains visible in its field.";
+        }
+    }
+
+    private async Task ExportAsync(SavedBuild saved, BuildView view)
+    {
+        var build = ToBuild(saved);
+        var lines = new List<string>
+        {
+            $"PC Builder PH — {saved.Name}",
+            $"Saved: {saved.SavedAt.ToLocalTime():dd MMM yyyy HH:mm}",
+            string.Empty,
+            "Components:"
+        };
+
+        foreach (var slot in Slots)
+        {
+            var id = build.PartIds.GetValueOrDefault(slot.Kind);
+            if (id is null)
+            {
+                lines.Add($"- {slot.Label}: Not selected");
+                continue;
+            }
+
+            var part = FindPart(id);
+            if (part is null)
+            {
+                lines.Add($"- {slot.Label}: Removed from catalog ({id})");
+                continue;
+            }
+
+            var offer = CheapestOffer(id);
+            lines.Add(offer is null
+                ? $"- {slot.Label}: {part.Brand} {part.Name} — price unavailable"
+                : $"- {slot.Label}: {part.Brand} {part.Name} — ₱{offer.PricePhp:N0} at {offer.Store} ({(offer.InStock ? "in stock" : "out of stock")}; checked {offer.Updated:dd MMM yyyy}) {offer.Url}");
+        }
+
+        lines.Add(string.Empty);
+        lines.Add($"Listed price subtotal: ₱{view.Total:N0}{(view.IsComplete ? string.Empty : " (incomplete)")}");
+        lines.Add($"Share link: {ShareUrl(build)}");
+        lines.Add(string.Empty);
+        lines.Add("Compatibility:");
+        lines.AddRange(view.Rules.Select(rule => $"- {rule.RuleId} {rule.Status}: {rule.Message}"));
+
+        try
+        {
+            await BrowserSession.DownloadTextAsync($"{SafeFileName(saved.Name)}.txt", string.Join(Environment.NewLine, lines));
+            _feedback = $"Exported {saved.Name} as a text file.";
+        }
+        catch (JSException)
+        {
+            _feedback = "The browser could not start the text download.";
+        }
+    }
+
+    private static string SafeFileName(string value)
+    {
+        var invalid = Path.GetInvalidFileNameChars();
+        var safe = new string(value.Select(character => invalid.Contains(character) ? '-' : character).ToArray()).Trim();
+        return string.IsNullOrWhiteSpace(safe) ? "pc-build" : safe;
+    }
+
+    private async Task RemoveAsync(string id)
+    {
+        _builds.RemoveAll(build => build.Id == id);
+        await PersistAsync();
+    }
+
+    private async Task ClearAllAsync()
+    {
+        _builds.Clear();
+        await PersistAsync();
+    }
+
+    private async Task PersistAsync()
+    {
+        try
+        {
+            await BrowserSession.SaveComparedBuildsAsync(_builds);
+            _feedback = "Saved comparisons updated.";
+        }
+        catch (JSException)
+        {
+            _storageError = "This browser blocked tab storage. The latest comparison changes could not be saved.";
+        }
+    }
+}

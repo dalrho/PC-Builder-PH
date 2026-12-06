@@ -38,11 +38,11 @@
         <p class="page-subtitle">Tap a slot to choose a part. @SelectedCount of 8 chosen. Compatibility guidance appears as checks are added.</p>
         @if (!_ready)
         {
-            <p class="session-status">Restoring this tab's saved build…</p>
+            <p class="session-status" role="status">Restoring this tab's saved build…</p>
         }
         else if (_sessionError is not null)
         {
-            <p class="session-status session-error">@_sessionError</p>
+            <p class="session-status session-error" role="status">@_sessionError</p>
         }
         else
         {
@@ -50,14 +50,21 @@
         }
     </div>
     <div class="builder-actions">
+        <a class="button-secondary compare-shortcut" href="/compare">Compare builds</a>
+        <button type="button" class="button-primary" @onclick="SaveBuildForCompareAsync" disabled="@(!_ready || SelectedCount == 0)">Save to compare</button>
         <span class="build-progress" style="--progress:@(SelectedCount * 45)deg"><strong>@SelectedCount</strong>/8</span>
         <button type="button" class="icon-button" title="Clear build" aria-label="Clear build" @onclick="Build.Clear">⌫</button>
     </div>
 </section>
+@if (_compareFeedback is not null)
+{
+    <p class="session-status" role="status">@_compareFeedback</p>
+}
 
 <div class="builder-layout">
     <section class="builder-parts-column" aria-label="Build components">
         <div class="case-scroll">
+            <p class="scroll-hint">On a narrow screen, scroll sideways to see every build slot.</p>
             <div class="build-canvas" aria-label="PC case component slots">
                 @foreach (var slot in Slots.Where(s => s.Kind != SlotKind.Psu))
                 {
@@ -234,6 +241,7 @@
 
     private bool _ready;
     private string? _sessionError;
+    private string? _compareFeedback;
     private PerformanceUseCase SelectedUseCase { get; set; } = PerformanceUseCase.Gaming;
 
     protected override void OnInitialized() => Build.Changed += OnBuildChanged;
@@ -317,6 +325,33 @@
     }
 
     private void SelectPart(SlotKind slot, ChangeEventArgs args) => Build.Select(slot, args.Value?.ToString());
+
+    private async Task SaveBuildForCompareAsync()
+    {
+        try
+        {
+            var builds = (await BrowserSession.LoadComparedBuildsAsync()).ToList();
+            if (builds.Count >= 3)
+            {
+                _compareFeedback = "Comparison is full. Remove a saved build on the Compare page first.";
+                return;
+            }
+
+            builds.Add(new SavedBuild
+            {
+                Id = Guid.NewGuid().ToString("N"),
+                Name = $"Build {builds.Count + 1}",
+                PartIds = Build.SelectedParts.ToDictionary(entry => entry.Key.ToString(), entry => entry.Value),
+                SavedAt = DateTimeOffset.UtcNow
+            });
+            await BrowserSession.SaveComparedBuildsAsync(builds);
+            _compareFeedback = "Build saved for comparison in this tab.";
+        }
+        catch (JSException)
+        {
+            _compareFeedback = "Tab storage is unavailable, so this build could not be saved for comparison.";
+        }
+    }
 
     private bool BuildTotalComplete => Build.SelectedParts.Values.All(id => CheapestOffer(id) is not null);
 

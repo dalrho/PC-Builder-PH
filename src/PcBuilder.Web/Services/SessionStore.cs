@@ -19,6 +19,30 @@ public sealed class SessionStore(IJSRuntime jsRuntime) : IAsyncDisposable
         await module.InvokeVoidAsync("saveActiveBuild", partIds);
     }
 
+    public async ValueTask<IReadOnlyList<SavedBuild>> LoadComparedBuildsAsync()
+    {
+        var module = await GetModuleAsync();
+        return await module.InvokeAsync<List<SavedBuild>?>("loadComparedBuilds") ?? [];
+    }
+
+    public async ValueTask SaveComparedBuildsAsync(IReadOnlyList<SavedBuild> builds)
+    {
+        var module = await GetModuleAsync();
+        await module.InvokeVoidAsync("saveComparedBuilds", builds);
+    }
+
+    public async ValueTask<bool> CopyTextAsync(string text)
+    {
+        var module = await GetModuleAsync();
+        return await module.InvokeAsync<bool>("copyText", text);
+    }
+
+    public async ValueTask DownloadTextAsync(string fileName, string text)
+    {
+        var module = await GetModuleAsync();
+        await module.InvokeVoidAsync("downloadText", fileName, text);
+    }
+
     private async ValueTask<IJSObjectReference> GetModuleAsync()
     {
         _module ??= await jsRuntime.InvokeAsync<IJSObjectReference>("import", "/js/sessionStore.js");
