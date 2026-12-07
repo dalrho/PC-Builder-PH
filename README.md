@@ -20,6 +20,8 @@ Open the URL printed by `dotnet run` (the included `http` launch profile uses `h
 - `/parts/{category}/{id}` — part details and retailer offers.
 - `/budget` — request a priced build suggestion for a budget and use case.
 - `/compare` — compare up to three builds saved in the current browser tab.
+- `/account` — create an account or sign in through Supabase Auth.
+- `/saved-builds` — read, rename, load, and delete builds saved in Supabase.
 - `/b/{code}` — read-only shared build preview; copying it to the builder is an explicit action.
 - `/credits` — catalog and image attributions.
 - `/data-check` — development-only CSV validation details for maintainers.
@@ -34,7 +36,7 @@ Prices and stock are manually maintained, not fetched live. Record the date chec
 
 Compatibility is evaluated by the Core R1–R11 rules. Power and performance figures are simplified estimates based on catalog specifications and the benchmark snapshot recorded in `DECISIONS.md`; they are not guarantees of real-world results. Listed prices may be stale, and out-of-stock offers can appear as fallback prices. Confirm stock and price with the retailer before purchase.
 
-Build and comparison snapshots currently use browser `sessionStorage`, so they are local to the current tab. Share links encode selected part IDs; the recipient sees current catalog data, not the sender's saved price snapshot. There are no checkout or live retailer integrations.
+The active builder and comparison snapshots use browser `sessionStorage`, so they are local to the current tab. Signed-in users can also save builds to Supabase; those records persist across browser sessions and are scoped by RLS to their owner. Share links encode selected part IDs; the recipient sees current catalog data, not the sender's saved price snapshot. There are no checkout or live retailer integrations.
 
 ## Supabase schema and catalog import
 
@@ -67,6 +69,8 @@ After the migration and catalog import are complete, add these environment varia
 - `Supabase__PublishableKey` = the project's public publishable key. For a project still using the legacy key, `Supabase__AnonKey` is also accepted.
 
 The runtime reader sends the public key in Supabase's `apikey` header and does not use the direct database URI. It validates that all eight categories and at least one part are returned before the app starts. The default local provider remains `Csv` until explicitly changed.
+
+For email sign-up, configure Supabase **Authentication → URL Configuration** with the deployed app as the Site URL (for example `https://pc-builder-ph.onrender.com`). The app uses a protected, HttpOnly authentication cookie containing the current Supabase access token; the cookie expires with that token, so users sign in again after it expires. Saved build data stays in Supabase.
 
 ## Render Data Protection key storage
 

@@ -1,0 +1,188 @@
+@page "/saved-builds"
+@using PcBuilder.Data.Builds
+@using PcBuilder.Data.Catalog
+@using PcBuilder.Web.Services
+@inject SavedBuildRepository SavedBuildStore
+@inject BuildState ActiveBuild
+@inject NavigationManager Navigation
+@inject CatalogStore Catalog
+
+<PageTitle>Saved builds | PC Builder PH</PageTitle>
+
+<section class="page-heading">
+    <div>
+        <p class="eyebrow">Your account</p>
+        <h1>Saved builds</h1>
+        <p class="page-subtitle">These builds are stored in Supabase and available when you sign in again.</p>
+    </div>
+    <a class="button-secondary" href="/">Back to builder</a>
+</section>
+
+<AuthorizeView>
+    <Authorized>
+        @if (_loading)
+        {
+            <p class="session-status" role="status">Loading your saved builds…</p>
+        }
+        else if (_error is not null)
+        {
+            <p class="notice" role="alert">@_error</p>
+        }
+        else if (_builds.Count == 0)
+        {
+            <section class="empty-state">
+                <h2>No saved builds yet</h2>
+                <p>Choose parts in the builder and save a build to your account.</p>
+                <a class="button-primary" href="/">Open builder</a>
+            </section>
+        }
+        else
+        {
+            @if (_feedback is not null)
+            {
+                <p class="session-status" role="status">@_feedback</p>
+            }
+            <div class="saved-build-list">
+                @foreach (var build in _builds)
+                {
+                    <article class="saved-build-card" @key="build.Id">
+                        <div class="saved-build-card-heading">
+                            <div>
+                                <p class="eyebrow">Updated @build.UpdatedAt.ToLocalTime().ToString("dd MMM yyyy · h:mm tt")</p>
+                                <h2>@build.Name</h2>
+                            </div>
+                        </div>
+                        <p class="saved-build-parts">
+                            @if (build.PartIds.Count == 0)
+                            {
+                                <span>No parts selected</span>
+                            }
+                            else
+                            {
+                                @string.Join(" · ", build.PartIds.Select(item => $"{DisplaySlot(item.Key)}: {PartName(item.Value)}"))
+                            }
+                        </p>
+                        <div class="saved-build-actions">
+                            <label for="build-name-@build.Id">Build name</label>
+                            <input id="build-name-@build.Id" @bind="_draftNames[build.Id]" maxlength="100" required />
+                            <button type="button" class="button-secondary" disabled="@_busy" @onclick="() => RenameAsync(build)">Save name</button>
+                            <button type="button" class="button-primary" disabled="@_busy" @onclick="() => LoadAsync(build)">Load into builder</button>
+                            <button type="button" class="button-danger" disabled="@_busy" @onclick="() => DeleteAsync(build)">Delete</button>
+                        </div>
+                    </article>
+                }
+            </div>
+        }
+    </Authorized>
+    <NotAuthorized>
+        <section class="empty-state">
+            <h2>Sign in to view saved builds</h2>
+            <p>Saved builds belong to the account that created them.</p>
+            <a class="button-primary" href="/account">Go to sign in</a>
+        </section>
+    </NotAuthorized>
+</AuthorizeView>
+
+@code {
+    private List<PersistentBuild> _builds = [];
+    private readonly Dictionary<string, string> _draftNames = new(StringComparer.Ordinal);
+    private bool _loading = true;
+    private bool _busy;
+    private string? _error;
+    private string? _feedback;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _builds = (await SavedBuildStore.ListAsync()).ToList();
+            foreach (var build in _builds)
+            {
+                _draftNames[build.Id] = build.Name;
+            }
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or SupabaseBuildException or HttpRequestException)
+        {
+            _error = exception.Message;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task RenameAsync(PersistentBuild build)
+    {
+        await RunActionAsync(async () =>
+        {
+            var updated = await SavedBuildStore.UpdateAsync(build.Id, _draftNames.GetValueOrDefault(build.Id, build.Name), build.PartIds);
+            Replace(updated);
+            _feedback = "Saved build name updated.";
+        });
+    }
+
+    private async Task DeleteAsync(PersistentBuild build)
+    {
+        await RunActionAsync(async () =>
+        {
+            await SavedBuildStore.DeleteAsync(build.Id);
+            _builds.RemoveAll(item => item.Id == build.Id);
+            _draftNames.Remove(build.Id);
+            _feedback = "Saved build deleted.";
+        });
+    }
+
+    private void LoadAsync(PersistentBuild build)
+    {
+        ActiveBuild.Restore(build.PartIds);
+        Navigation.NavigateTo("/");
+    }
+
+    private async Task RunActionAsync(Func<Task> action)
+    {
+        _busy = true;
+        _error = null;
+        _feedback = null;
+        try
+        {
+            await action();
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or ArgumentException or SupabaseBuildException or HttpRequestException)
+        {
+            _error = exception.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private void Replace(PersistentBuild updated)
+    {
+        var index = _builds.FindIndex(item => item.Id == updated.Id);
+        if (index >= 0)
+        {
+            _builds[index] = updated;
+            _draftNames[updated.Id] = updated.Name;
+        }
+    }
+
+    private static string DisplaySlot(string key) => key switch
+    {
+        "Cpu" or "cpu" => "CPU",
+        "Motherboard" or "motherboard" => "Motherboard",
+        "Memory" or "memory" => "Memory",
+        "Gpu" or "gpu" => "GPU",
+        "Psu" or "psu" => "PSU",
+        "Storage" or "storage" => "Storage",
+        "Case" or "case" => "Case",
+        "Cooler" or "cooler" => "Cooler",
+        _ => key
+    };
+
+    private string PartName(string id)
+    {
+        var part = Catalog.Current?.Data.Parts.FirstOrDefault(item => item.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
+        return part is null ? $"Removed part ({id})" : $"{part.Brand} {part.Name}";
+    }
+}

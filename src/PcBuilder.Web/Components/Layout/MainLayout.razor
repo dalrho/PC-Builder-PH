@@ -18,6 +18,18 @@
                 <input aria-label="Search parts" placeholder="Search parts, e.g. Ryzen 5, RTX 4060" value="@SearchState.Query" @oninput="UpdateSearch" />
             </label>
         }
+        <AuthorizeView>
+            <Authorized>
+                <a class="auth-action" href="/saved-builds">Saved builds</a>
+                <form method="post" action="/auth/sign-out" class="auth-signout-form">
+                    <AntiforgeryToken />
+                    <button type="submit" class="auth-action">Sign out</button>
+                </form>
+            </Authorized>
+            <NotAuthorized>
+                <a class="auth-action" href="/account">Sign in</a>
+            </NotAuthorized>
+        </AuthorizeView>
         <a class="build-total" href="/">Build total <strong>@(BuildTotalComplete ? "₱" + BuildTotal.ToString("N0") : "₱" + BuildTotal.ToString("N0") + " + ?")</strong></a>
     </header>
 

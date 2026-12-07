@@ -3,10 +3,12 @@
 @using PcBuilder.Core.Compatibility
 @using PcBuilder.Data.Catalog
 @using PcBuilder.Core.Performance
+@using PcBuilder.Data.Builds
 @using PcBuilder.Web.Services
 @inject CatalogStore Catalog
 @inject BuildState Build
 @inject SessionStore BrowserSession
+@inject SavedBuildRepository PersistentBuilds
 @inject CompatibilityEngine Compatibility
 @inject PowerEstimator PowerEstimator
 @inject PerformanceScorer PerformanceScorer
@@ -52,6 +54,16 @@
     <div class="builder-actions">
         <a class="button-secondary compare-shortcut" href="/compare">Compare builds</a>
         <button type="button" class="button-primary" @onclick="SaveBuildForCompareAsync" disabled="@(!_ready || SelectedCount == 0)">Save to compare</button>
+        <AuthorizeView>
+            <Authorized>
+                <button type="button" class="button-secondary" @onclick="SaveBuildToAccountAsync" disabled="@(!_ready || SelectedCount == 0 || _accountSavePending)">
+                    @(_accountSavePending ? "Saving…" : "Save to account")
+                </button>
+            </Authorized>
+            <NotAuthorized>
+                <a class="button-secondary" href="/account">Sign in to save</a>
+            </NotAuthorized>
+        </AuthorizeView>
         <span class="build-progress" role="img" aria-label="@SelectedCount of 8 parts selected" style="--progress:@(SelectedCount * 45)deg">
             <span class="build-progress-count"><strong>@SelectedCount</strong><span>/8</span></span>
         </span>
@@ -61,6 +73,10 @@
 @if (_compareFeedback is not null)
 {
     <p class="session-status" role="status">@_compareFeedback</p>
+}
+@if (_accountSaveFeedback is not null)
+{
+    <p class="session-status" role="status">@_accountSaveFeedback</p>
 }
 
 <div class="builder-layout">
@@ -242,8 +258,10 @@
     ];
 
     private bool _ready;
+    private bool _accountSavePending;
     private string? _sessionError;
     private string? _compareFeedback;
+    private string? _accountSaveFeedback;
     private PerformanceUseCase SelectedUseCase { get; set; } = PerformanceUseCase.Gaming;
 
     protected override void OnInitialized() => Build.Changed += OnBuildChanged;
@@ -352,6 +370,27 @@
         catch (JSException)
         {
             _compareFeedback = "Tab storage is unavailable, so this build could not be saved for comparison.";
+        }
+    }
+
+    private async Task SaveBuildToAccountAsync()
+    {
+        _accountSavePending = true;
+        _accountSaveFeedback = null;
+        try
+        {
+            var saved = await PersistentBuilds.CreateAsync(
+                "My PC build",
+                Build.SelectedParts.ToDictionary(entry => entry.Key, entry => entry.Value));
+            _accountSaveFeedback = $"“{saved.Name}” was saved to your account.";
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or ArgumentException or SupabaseBuildException or HttpRequestException)
+        {
+            _accountSaveFeedback = exception.Message;
+        }
+        finally
+        {
+            _accountSavePending = false;
         }
     }
 

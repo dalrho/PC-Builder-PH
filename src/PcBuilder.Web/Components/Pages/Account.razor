@@ -1,0 +1,79 @@
+@page "/account"
+
+<PageTitle>Account | PC Builder PH</PageTitle>
+
+<section class="account-page">
+    <p class="eyebrow">PC Builder PH</p>
+    <h1>Your account</h1>
+    <p class="page-subtitle">Sign in to save builds to Supabase and open them on another session.</p>
+
+    @if (!string.IsNullOrWhiteSpace(Feedback))
+    {
+        <p class="notice" role="status">@Feedback</p>
+    }
+
+    <AuthorizeView>
+        <Authorized Context="authState">
+            <section class="account-card">
+                <h2>You’re signed in</h2>
+                <p>@authState.User.FindFirst(System.Security.Claims.ClaimTypes.Email)?.Value</p>
+                <a class="button-primary" href="/saved-builds">View saved builds</a>
+                <form method="post" action="/auth/sign-out">
+                    <AntiforgeryToken />
+                    <button class="button-secondary" type="submit">Sign out</button>
+                </form>
+            </section>
+        </Authorized>
+        <NotAuthorized>
+            <div class="account-forms">
+                <section class="account-card">
+                    <h2>Sign in</h2>
+                    <form method="post" action="/auth/sign-in" class="account-form">
+                        <AntiforgeryToken />
+                        <label for="signin-email">Email</label>
+                        <input id="signin-email" type="email" name="email" autocomplete="email" required />
+                        <label for="signin-password">Password</label>
+                        <input id="signin-password" type="password" name="password" autocomplete="current-password" required />
+                        <button class="button-primary" type="submit">Sign in</button>
+                    </form>
+                </section>
+                <section class="account-card">
+                    <h2>Create account</h2>
+                    <p class="status-note">If email confirmation is enabled in Supabase, confirm your address before signing in.</p>
+                    <form method="post" action="/auth/sign-up" class="account-form">
+                        <AntiforgeryToken />
+                        <label for="signup-email">Email</label>
+                        <input id="signup-email" type="email" name="email" autocomplete="email" required />
+                        <label for="signup-password">Password</label>
+                        <input id="signup-password" type="password" name="password" autocomplete="new-password" minlength="8" required />
+                        <button class="button-secondary" type="submit">Create account</button>
+                    </form>
+                </section>
+            </div>
+        </NotAuthorized>
+    </AuthorizeView>
+</section>
+
+@code {
+    [SupplyParameterFromQuery(Name = "error")]
+    public string? Error { get; set; }
+
+    [SupplyParameterFromQuery(Name = "message")]
+    public string? Message { get; set; }
+
+    private string? Feedback => Error switch
+    {
+        "credentials" => "Email or password was not accepted. Check your details and try again.",
+        "signup-input" => "Enter a valid email and a password with at least eight characters.",
+        "signup" => "Could not create the account. It may already exist, or sign-up may be disabled in Supabase.",
+        "security" => "The form expired or could not be verified. Reload this page and try again.",
+        "unavailable" => "Supabase Auth is temporarily unavailable. Try again in a moment.",
+        "configuration" => "Supabase Auth is not configured for this deployment yet.",
+        _ => Message switch
+        {
+            "confirm-email" => "Check your email for a confirmation link, then return here to sign in.",
+            "signed-out" => "You have been signed out.",
+            _ => null
+        }
+    };
+}
