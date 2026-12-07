@@ -43,6 +43,9 @@ if (!app.Environment.IsDevelopment())
     app.UseExceptionHandler("/Error", createScopeForErrors: true);
 }
 app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
+// Serve physical published assets as a fallback for hosts that don't resolve
+// framework static-asset endpoints consistently (including Render's container).
+app.UseStaticFiles();
 app.UseAntiforgery();
 app.Use(async (context, next) =>
 {
