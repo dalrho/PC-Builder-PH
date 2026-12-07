@@ -40,17 +40,7 @@ The active builder and comparison snapshots use browser `sessionStorage`, so the
 
 ## Supabase schema and catalog import
 
-The versioned SQL migration [`supabase/migrations/20261207140000_catalog_and_builds.sql`](supabase/migrations/20261207140000_catalog_and_builds.sql) creates category, part, store, price offer, role, saved build, and build-item tables. It enables RLS, permits anonymous catalog reads, limits catalog writes to users listed as administrators, and restricts builds to their owner. Run the migration in the Supabase SQL Editor as the project owner before importing.
-
-After creating your account with Supabase Auth, you can provision the classroom project owner as an administrator in SQL Editor using that account's Auth user UUID:
-
-```sql
-insert into public.user_roles (user_id, role)
-values ('<your-auth-user-uuid>', 'admin')
-on conflict (user_id, role) do nothing;
-```
-
-Only a trusted project owner should run this role-assignment query. The application does not allow users to grant themselves admin access.
+The versioned SQL migration [`supabase/migrations/20261207140000_catalog_and_builds.sql`](supabase/migrations/20261207140000_catalog_and_builds.sql) creates category, part, store, price offer, role, saved build, and build-item tables. It enables RLS, permits anonymous catalog reads, denies anonymous catalog writes, and restricts saved builds to their owner. The schema retains an admin-only policy for catalog writes, but this classroom scope does not include an admin catalog editing interface or require provisioning an admin account. Run the migration in the Supabase SQL Editor as the project owner before importing.
 
 The importer reads the maintained CSV files and transactionally upserts them. Re-running it updates matching rows without duplicates; it does not delete database rows missing from the CSV. Set a direct PostgreSQL session-pooler URI only in a local environment variable named `SUPABASE_IMPORT_CONNECTION_STRING`, then run:
 
