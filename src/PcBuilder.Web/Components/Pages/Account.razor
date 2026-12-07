@@ -26,29 +26,37 @@
         </Authorized>
         <NotAuthorized>
             <div class="account-forms">
-                <section class="account-card">
-                    <h2>Sign in</h2>
-                    <form method="post" action="/auth/sign-in" class="account-form">
-                        <AntiforgeryToken />
-                        <label for="signin-email">Email</label>
-                        <input id="signin-email" type="email" name="email" autocomplete="email" required />
-                        <label for="signin-password">Password</label>
-                        <input id="signin-password" type="password" name="password" autocomplete="current-password" required />
-                        <button class="button-primary" type="submit">Sign in</button>
-                    </form>
-                </section>
-                <section class="account-card">
-                    <h2>Create account</h2>
-                    <p class="status-note">If email confirmation is enabled in Supabase, confirm your address before signing in.</p>
-                    <form method="post" action="/auth/sign-up" class="account-form">
-                        <AntiforgeryToken />
-                        <label for="signup-email">Email</label>
-                        <input id="signup-email" type="email" name="email" autocomplete="email" required />
-                        <label for="signup-password">Password</label>
-                        <input id="signup-password" type="password" name="password" autocomplete="new-password" minlength="8" required />
-                        <button class="button-secondary" type="submit">Create account</button>
-                    </form>
-                </section>
+                @if (ShowCreateAccount)
+                {
+                    <section class="account-card">
+                        <h2>Create account</h2>
+                        <p class="status-note">If email confirmation is enabled in Supabase, confirm your address before signing in.</p>
+                        <form method="post" action="/auth/sign-up" class="account-form">
+                            <AntiforgeryToken />
+                            <label for="signup-email">Email</label>
+                            <input id="signup-email" type="email" name="email" autocomplete="email" required />
+                            <label for="signup-password">Password</label>
+                            <input id="signup-password" type="password" name="password" autocomplete="new-password" minlength="8" required />
+                            <button class="button-primary" type="submit">Create account</button>
+                        </form>
+                        <p class="account-switch">Already have an account? <a href="/account">Sign in</a></p>
+                    </section>
+                }
+                else
+                {
+                    <section class="account-card">
+                        <h2>Sign in</h2>
+                        <form method="post" action="/auth/sign-in" class="account-form">
+                            <AntiforgeryToken />
+                            <label for="signin-email">Email</label>
+                            <input id="signin-email" type="email" name="email" autocomplete="email" required />
+                            <label for="signin-password">Password</label>
+                            <input id="signin-password" type="password" name="password" autocomplete="current-password" required />
+                            <button class="button-primary" type="submit">Sign in</button>
+                        </form>
+                        <p class="account-switch">Don’t have an account? <a href="/account?mode=create">Create new account</a></p>
+                    </section>
+                }
             </div>
         </NotAuthorized>
     </AuthorizeView>
@@ -60,6 +68,11 @@
 
     [SupplyParameterFromQuery(Name = "message")]
     public string? Message { get; set; }
+
+    [SupplyParameterFromQuery(Name = "mode")]
+    public string? Mode { get; set; }
+
+    private bool ShowCreateAccount => Mode == "create" || Error is "signup-input" or "signup";
 
     private string? Feedback => Error switch
     {
