@@ -208,7 +208,8 @@ public static class CatalogImportCommand
             Database = Uri.UnescapeDataString(uri.AbsolutePath.Trim('/')),
             Username = Uri.UnescapeDataString(userInfo[..separator]),
             Password = Uri.UnescapeDataString(userInfo[(separator + 1)..]),
-            SslMode = SslMode.Require
+            SslMode = SslMode.Require,
+            GssEncryptionMode = GssEncryptionMode.Disable
         }.ConnectionString;
     }
 }

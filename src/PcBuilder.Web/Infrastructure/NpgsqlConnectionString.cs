@@ -10,7 +10,10 @@ public static class NpgsqlConnectionString
             || (!uri.Scheme.Equals("postgres", StringComparison.OrdinalIgnoreCase)
                 && !uri.Scheme.Equals("postgresql", StringComparison.OrdinalIgnoreCase)))
         {
-            return value;
+            return new NpgsqlConnectionStringBuilder(value)
+            {
+                GssEncryptionMode = GssEncryptionMode.Disable
+            }.ConnectionString;
         }
 
         var escapedUserInfo = uri.GetComponents(UriComponents.UserInfo, UriFormat.UriEscaped);
@@ -33,7 +36,8 @@ public static class NpgsqlConnectionString
             Database = database,
             Username = Uri.UnescapeDataString(escapedUserInfo[..passwordSeparator]),
             Password = Uri.UnescapeDataString(escapedUserInfo[(passwordSeparator + 1)..]),
-            SslMode = SslMode.Require
+            SslMode = SslMode.Require,
+            GssEncryptionMode = GssEncryptionMode.Disable
         };
 
         return connectionString.ConnectionString;
