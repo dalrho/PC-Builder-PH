@@ -52,7 +52,9 @@
     <div class="builder-actions">
         <a class="button-secondary compare-shortcut" href="/compare">Compare builds</a>
         <button type="button" class="button-primary" @onclick="SaveBuildForCompareAsync" disabled="@(!_ready || SelectedCount == 0)">Save to compare</button>
-        <span class="build-progress" style="--progress:@(SelectedCount * 45)deg"><strong>@SelectedCount</strong>/8</span>
+        <span class="build-progress" role="img" aria-label="@SelectedCount of 8 parts selected" style="--progress:@(SelectedCount * 45)deg">
+            <span class="build-progress-count"><strong>@SelectedCount</strong><span>/8</span></span>
+        </span>
         <button type="button" class="icon-button" title="Clear build" aria-label="Clear build" @onclick="Build.Clear">⌫</button>
     </div>
 </section>

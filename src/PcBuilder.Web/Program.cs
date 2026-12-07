@@ -5,6 +5,10 @@ using PcBuilder.Core.Models;
 using PcBuilder.Core.Performance;
 using PcBuilder.Data.Catalog;
 using PcBuilder.Web.Services;
+using PcBuilder.Web.Infrastructure;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.EntityFrameworkCore;
+using System.Security.Cryptography.X509Certificates;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -35,7 +39,44 @@ builder.Services.AddSingleton<CompatibilityEngine>();
 builder.Services.AddSingleton<BudgetPlanner>();
 builder.Services.AddHostedService<CatalogInitializationService>();
 
+var dataProtectionConnectionString = builder.Configuration.GetConnectionString("DataProtection");
+if (!string.IsNullOrWhiteSpace(dataProtectionConnectionString))
+{
+    dataProtectionConnectionString = NpgsqlConnectionString.Normalize(dataProtectionConnectionString);
+}
+var dataProtectionCertificate = builder.Configuration["DataProtection:CertificatePfxBase64"];
+var dataProtectionCertificatePassword = builder.Configuration["DataProtection:CertificatePassword"];
+var dataProtection = builder.Services.AddDataProtection()
+    .SetApplicationName("PCBuilderPH");
+
+if (!string.IsNullOrWhiteSpace(dataProtectionCertificate))
+{
+    var certificate = X509CertificateLoader.LoadPkcs12(
+        Convert.FromBase64String(dataProtectionCertificate),
+        dataProtectionCertificatePassword,
+        X509KeyStorageFlags.EphemeralKeySet);
+    dataProtection.ProtectKeysWithCertificate(certificate);
+}
+
+if (!string.IsNullOrWhiteSpace(dataProtectionConnectionString))
+{
+    builder.Services.AddDbContext<DataProtectionKeyContext>(options =>
+        options.UseNpgsql(dataProtectionConnectionString));
+    dataProtection.PersistKeysToDbContext<DataProtectionKeyContext>();
+}
+
 var app = builder.Build();
+
+if (string.IsNullOrWhiteSpace(dataProtectionConnectionString))
+{
+    app.Logger.LogWarning(
+        "Persistent Data Protection storage is not configured. Set ConnectionStrings:DataProtection to retain keys across container restarts.");
+}
+else if (string.IsNullOrWhiteSpace(dataProtectionCertificate))
+{
+    app.Logger.LogWarning(
+        "Data Protection keys are persisted without application-level encryption. Set DataProtection:CertificatePfxBase64 and DataProtection:CertificatePassword to encrypt them before storage.");
+}
 
 // Configure the HTTP request pipeline.
 if (!app.Environment.IsDevelopment())

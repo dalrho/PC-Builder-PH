@@ -11,11 +11,14 @@
 <div class="app-shell">
     <header class="topbar">
         <a class="brand" href="/" aria-label="PC Builder PH home">PC Builder <span>PH</span></a>
-        <label class="global-search">
-            <span aria-hidden="true">⌕</span>
-            <input aria-label="Search parts" placeholder="Search parts, e.g. Ryzen 5, RTX 4060" value="@SearchState.Query" @oninput="UpdateSearch" />
-        </label>
-    <a class="build-total" href="/">Build total <strong>@(BuildTotalComplete ? "₱" + BuildTotal.ToString("N0") : "₱" + BuildTotal.ToString("N0") + " + ?")</strong></a>
+        @if (IsCurrent("/parts"))
+        {
+            <label class="global-search">
+                <span aria-hidden="true">⌕</span>
+                <input aria-label="Search parts" placeholder="Search parts, e.g. Ryzen 5, RTX 4060" value="@SearchState.Query" @oninput="UpdateSearch" />
+            </label>
+        }
+        <a class="build-total" href="/">Build total <strong>@(BuildTotalComplete ? "₱" + BuildTotal.ToString("N0") : "₱" + BuildTotal.ToString("N0") + " + ?")</strong></a>
     </header>
 
     <nav class="sidebar" aria-label="Main navigation">
