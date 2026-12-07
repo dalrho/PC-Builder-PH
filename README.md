@@ -62,6 +62,8 @@ The runtime reader sends the public key in Supabase's `apikey` header and does n
 
 For email sign-up, configure Supabase **Authentication → URL Configuration** with the deployed app as the Site URL (for example `https://pc-builder-ph.onrender.com`). The app uses a protected, HttpOnly authentication cookie containing the current Supabase access token; the cookie expires with that token, so users sign in again after it expires. Saved build data stays in Supabase.
 
+Supabase Auth accounts are stored in its protected `auth` schema, not among the application tables in the `public` schema. Hosted projects require email confirmation by default. Supabase's built-in email service is for testing: it only sends to addresses belonging to the Supabase organization and currently allows two emails per hour across the project. For a classroom demo, either use an organization member's address, disable **Confirm email** under the Email provider settings (which treats submitted addresses as confirmed), or configure custom SMTP for other recipients. The account page distinguishes these email limits from general request throttling.
+
 ## Render Data Protection key storage
 
 The app can persist ASP.NET Core Data Protection keys in a private Supabase Postgres schema so antiforgery tokens survive Render container restarts. This connection is separate from the public catalog API. Apply `supabase/migrations/20261207120000_data_protection_keys.sql`, then set these Render environment variables:

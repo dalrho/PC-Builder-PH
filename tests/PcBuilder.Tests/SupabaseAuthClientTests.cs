@@ -40,7 +40,51 @@ public sealed class SupabaseAuthClientTests
         Assert.Null(await client.SignUpAsync("builder@example.com", "example-password"));
     }
 
+    [Fact]
+    public async Task SignUpIdentifiesEmailSendingLimit()
+    {
+        var handler = new StubHandler(_ => Error(HttpStatusCode.TooManyRequests,
+            """{"code":"over_email_send_rate_limit","msg":"email rate limit exceeded"}"""));
+        var client = new SupabaseAuthClient(new HttpClient(handler), "https://project.supabase.co", "sb_publishable_test");
+
+        var exception = await Assert.ThrowsAsync<SupabaseAuthException>(
+            () => client.SignUpAsync("builder@example.com", "example-password"));
+
+        Assert.Equal("email-rate-limit", exception.ErrorCode);
+    }
+
+    [Fact]
+    public async Task SignUpIdentifiesGeneralRequestRateLimit()
+    {
+        var handler = new StubHandler(_ => Error(HttpStatusCode.TooManyRequests,
+            """{"code":"over_request_rate_limit","msg":"too many requests"}"""));
+        var client = new SupabaseAuthClient(new HttpClient(handler), "https://project.supabase.co", "sb_publishable_test");
+
+        var exception = await Assert.ThrowsAsync<SupabaseAuthException>(
+            () => client.SignUpAsync("builder@example.com", "example-password"));
+
+        Assert.Equal("rate-limit", exception.ErrorCode);
+    }
+
+    [Fact]
+    public async Task SignUpExplainsBuiltInEmailProviderRecipientRestriction()
+    {
+        var handler = new StubHandler(_ => Error(HttpStatusCode.UnprocessableEntity,
+            """{"code":"email_address_not_authorized","msg":"Email address not authorized"}"""));
+        var client = new SupabaseAuthClient(new HttpClient(handler), "https://project.supabase.co", "sb_publishable_test");
+
+        var exception = await Assert.ThrowsAsync<SupabaseAuthException>(
+            () => client.SignUpAsync("builder@example.com", "example-password"));
+
+        Assert.Equal("email-not-authorized", exception.ErrorCode);
+    }
+
     private static HttpResponseMessage Json(string content) => new(HttpStatusCode.OK)
+    {
+        Content = new StringContent(content, Encoding.UTF8, "application/json")
+    };
+
+    private static HttpResponseMessage Error(HttpStatusCode statusCode, string content) => new(statusCode)
     {
         Content = new StringContent(content, Encoding.UTF8, "application/json")
     };

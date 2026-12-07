@@ -90,16 +90,22 @@ public sealed class SupabaseAuthClient(HttpClient httpClient, string? projectUrl
 
     private static string MapError(HttpStatusCode statusCode, string body, bool isSignUp)
     {
-        if (statusCode == HttpStatusCode.TooManyRequests)
-        {
-            return "rate-limit";
-        }
-
         var error = ReadErrorFields(body);
         var combined = $"{error.Code} {error.Message}".ToLowerInvariant();
 
         if (isSignUp)
         {
+            if (combined.Contains("over_email_send_rate_limit", StringComparison.Ordinal)
+                || combined.Contains("email rate limit exceeded", StringComparison.Ordinal))
+            {
+                return "email-rate-limit";
+            }
+
+            if (combined.Contains("email_address_not_authorized", StringComparison.Ordinal))
+            {
+                return "email-not-authorized";
+            }
+
             if (combined.Contains("signup_disabled", StringComparison.Ordinal)
                 || combined.Contains("email_provider_disabled", StringComparison.Ordinal)
                 || combined.Contains("signups not allowed", StringComparison.Ordinal)
@@ -129,6 +135,11 @@ public sealed class SupabaseAuthClient(HttpClient httpClient, string? projectUrl
             {
                 return "signup-email";
             }
+        }
+
+        if (statusCode == HttpStatusCode.TooManyRequests)
+        {
+            return "rate-limit";
         }
 
         if (statusCode == HttpStatusCode.Unauthorized || statusCode == HttpStatusCode.BadRequest && !isSignUp)

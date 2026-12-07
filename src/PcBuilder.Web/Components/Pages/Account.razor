@@ -72,7 +72,7 @@
     [SupplyParameterFromQuery(Name = "mode")]
     public string? Mode { get; set; }
 
-    private bool ShowCreateAccount => Mode == "create" || Error is "signup-input" or "signup-failed" or "signup-disabled" or "account-exists" or "signup-password" or "signup-email" or "rate-limit";
+    private bool ShowCreateAccount => Mode == "create" || Error is "signup-input" or "signup-failed" or "signup-disabled" or "account-exists" or "signup-password" or "signup-email" or "rate-limit" or "email-rate-limit" or "email-not-authorized";
 
     private string? Feedback => Error switch
     {
@@ -82,7 +82,9 @@
         "account-exists" => "An account with this email already exists. Return to sign in and use that account.",
         "signup-password" => "Supabase rejected that password. Choose a stronger password and try again.",
         "signup-email" => "Supabase rejected that email address. Check it and try again.",
-        "rate-limit" => "Supabase is temporarily limiting sign-up attempts. Wait a while before trying again.",
+        "rate-limit" => "Too many sign-up requests came from this network. Stop retrying and wait a few minutes before trying again.",
+        "email-rate-limit" => "Supabase's built-in email service has reached its confirmation-email limit. It currently allows two emails per hour for the whole project. Wait for the limit to reset, or disable Confirm email for this classroom project.",
+        "email-not-authorized" => "Supabase's built-in email service only sends to addresses belonging to your Supabase organization. Use an organization member address for testing, or configure custom SMTP to send to other addresses.",
         "signup-failed" => "Supabase could not create the account. Check the email provider and project Auth settings, then try again.",
         "security" => "The form expired or could not be verified. Reload this page and try again.",
         "unavailable" => "Supabase Auth is temporarily unavailable. Try again in a moment.",

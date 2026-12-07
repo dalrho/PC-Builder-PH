@@ -121,6 +121,7 @@ This is the canonical project queue. Priorities reflect the supplied project req
     - Affected paths: `src/PcBuilder.Data/Auth`, `src/PcBuilder.Data/Builds`, account/saved-build pages, builder, cookie auth configuration.
     - Completion: email sign-up/sign-in/sign-out use Supabase Auth; access tokens stay in a protected HttpOnly cookie; authenticated build list/create/rename/delete calls send the user's JWT; database policies enforce ownership; builder offers an account save action.
     - Follow-up: sign-up errors now map common Supabase responses to actionable guidance (disabled sign-ups, existing email, rejected password/email, and rate limits) instead of hiding all causes behind one generic message.
+    - Follow-up: centered the account form and distinguished email-send limits and unauthorized recipients from general request throttling.
     - Current maintainer action: configure Supabase Auth Site URL, push/deploy these changes, create/sign into an account, and exercise create/read/update/delete against the live project. Session cookie lasts for the Supabase access-token lifetime; saved records remain persistent.
 21. **Verify focused RLS behavior for catalog reads and saved-build ownership** — Script ready; live verification pending
     - Affected paths: `scripts/verify-supabase-rls.sh`, `docs/SUPABASE-RLS-CHECK.md`.
@@ -142,6 +143,7 @@ None recorded. New suggestions should be assessed for priority and dependency, a
 ## Completed
 
 - Separate the account sign-in and account-creation views; sign-in is shown first and links to “Create new account” — Complete.
+- Center the sign-in/create-account form and clarify Supabase Auth email-rate-limit errors — Complete.
 - UI follow-up: global search is shown only on `/parts`; the builder's selected-parts count and `/8` label are centered together in the progress circle.
 
 - Create the initial architecture, decision, and task documentation before generating source code — Complete.
