@@ -6,14 +6,30 @@ public sealed class CatalogInitializationService(
     CatalogLoader loader,
     CatalogValidator validator,
     CatalogStore store,
+    SupabaseCatalogReader supabaseReader,
+    IConfiguration configuration,
     IWebHostEnvironment environment,
     ILogger<CatalogInitializationService> logger) : IHostedService
 {
-    public Task StartAsync(CancellationToken cancellationToken)
+    public async Task StartAsync(CancellationToken cancellationToken)
     {
-        var dataDirectory = Path.Combine(environment.ContentRootPath, "Data");
+        var provider = configuration["Catalog:Provider"] ?? "Csv";
+        CatalogLoadReport loaded;
+        if (provider.Equals("Supabase", StringComparison.OrdinalIgnoreCase))
+        {
+            loaded = await supabaseReader.LoadAsync(cancellationToken);
+        }
+        else if (provider.Equals("Csv", StringComparison.OrdinalIgnoreCase))
+        {
+            var dataDirectory = Path.Combine(environment.ContentRootPath, "Data");
+            loaded = loader.Load(dataDirectory);
+        }
+        else
+        {
+            throw new InvalidOperationException($"Unknown Catalog:Provider '{provider}'. Use 'Csv' or 'Supabase'.");
+        }
+
         var webRoot = environment.WebRootPath ?? Path.Combine(environment.ContentRootPath, "wwwroot");
-        var loaded = loader.Load(dataDirectory);
         var validationIssues = validator.Validate(loaded.Data, webRoot);
         var report = loaded with { Issues = loaded.Issues.Concat(validationIssues).ToArray() };
 
@@ -35,9 +51,8 @@ public sealed class CatalogInitializationService(
         }
 
         store.Set(report);
-        logger.LogInformation("Loaded {PartCount} parts, {OfferCount} price offers, and {StoreCount} stores.",
-            report.Data.Parts.Count, report.Data.PriceOffers.Count, report.Data.Stores.Count);
-        return Task.CompletedTask;
+        logger.LogInformation("Loaded {PartCount} parts, {OfferCount} price offers, and {StoreCount} stores from {Provider}.",
+            report.Data.Parts.Count, report.Data.PriceOffers.Count, report.Data.Stores.Count, provider);
     }
 
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;

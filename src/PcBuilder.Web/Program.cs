@@ -10,6 +10,11 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using System.Security.Cryptography.X509Certificates;
 
+if (args.Length > 0 && args[0].Equals("--import-catalog", StringComparison.OrdinalIgnoreCase))
+{
+    return await CatalogImportCommand.RunAsync(args.Skip(1).ToArray());
+}
+
 var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
@@ -18,6 +23,13 @@ builder.Services.AddRazorComponents()
 builder.Services.AddSingleton<CatalogLoader>();
 builder.Services.AddSingleton<CatalogValidator>();
 builder.Services.AddSingleton<CatalogStore>();
+var supabaseUrl = builder.Configuration["Supabase:Url"];
+var supabasePublishableKey = builder.Configuration["Supabase:PublishableKey"] ?? builder.Configuration["Supabase:AnonKey"];
+builder.Services.AddHttpClient("SupabaseCatalog");
+builder.Services.AddSingleton(sp => new SupabaseCatalogReader(
+    sp.GetRequiredService<IHttpClientFactory>().CreateClient("SupabaseCatalog"),
+    supabaseUrl,
+    supabasePublishableKey));
 builder.Services.AddScoped<CatalogSearchState>();
 builder.Services.AddScoped<BuildState>();
 builder.Services.AddScoped<SessionStore>();
@@ -104,3 +116,4 @@ app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 
 app.Run();
+return 0;
