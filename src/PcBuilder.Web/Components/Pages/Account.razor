@@ -72,13 +72,18 @@
     [SupplyParameterFromQuery(Name = "mode")]
     public string? Mode { get; set; }
 
-    private bool ShowCreateAccount => Mode == "create" || Error is "signup-input" or "signup";
+    private bool ShowCreateAccount => Mode == "create" || Error is "signup-input" or "signup-failed" or "signup-disabled" or "account-exists" or "signup-password" or "signup-email" or "rate-limit";
 
     private string? Feedback => Error switch
     {
         "credentials" => "Email or password was not accepted. Check your details and try again.",
         "signup-input" => "Enter a valid email and a password with at least eight characters.",
-        "signup" => "Could not create the account. It may already exist, or sign-up may be disabled in Supabase.",
+        "signup-disabled" => "Account creation is disabled in Supabase. In your Supabase dashboard, enable email sign-ups under Authentication → Providers → Email, then try again.",
+        "account-exists" => "An account with this email already exists. Return to sign in and use that account.",
+        "signup-password" => "Supabase rejected that password. Choose a stronger password and try again.",
+        "signup-email" => "Supabase rejected that email address. Check it and try again.",
+        "rate-limit" => "Supabase is temporarily limiting sign-up attempts. Wait a while before trying again.",
+        "signup-failed" => "Supabase could not create the account. Check the email provider and project Auth settings, then try again.",
         "security" => "The form expired or could not be verified. Reload this page and try again.",
         "unavailable" => "Supabase Auth is temporarily unavailable. Try again in a moment.",
         "configuration" => "Supabase Auth is not configured for this deployment yet.",

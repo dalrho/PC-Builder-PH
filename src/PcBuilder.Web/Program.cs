@@ -214,9 +214,9 @@ app.MapPost("/auth/sign-up", async (HttpContext context, SupabaseAuthClient auth
         await SignInCookieAsync(context, session);
         return Results.LocalRedirect("/");
     }
-    catch (SupabaseAuthException)
+    catch (SupabaseAuthException exception)
     {
-        return Results.LocalRedirect("/account?error=signup");
+        return Results.LocalRedirect($"/account?error={Uri.EscapeDataString(exception.ErrorCode)}");
     }
     catch (HttpRequestException)
     {
